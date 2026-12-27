@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#3abef4" />
+    <link rel="icon" href="data:," />
+    <title>Paper Plane — Countryside Glide</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="Paper Plane Countryside 3D canvas"></canvas>
+
+      <section id="hud-overlay" aria-live="polite">
+        <div class="hud-top-bar">
+          <div id="hud-telemetry" class="hud-pill hud-telemetry">
+            <div class="telemetry-item">
+              <span class="telemetry-label">Airspeed</span>
+              <span class="telemetry-value"><strong id="hud-speed">50</strong> km/h</span>
+            </div>
+            <div class="telemetry-sep"></div>
+            <div class="telemetry-item">
+              <span class="telemetry-label">Altitude</span>
+              <span class="telemetry-value"><strong id="hud-altitude">6</strong> m</span>
+            </div>
+            <div class="telemetry-sep"></div>
+            <div class="telemetry-item telemetry-boost">
+              <span class="telemetry-label">Breeze</span>
+              <div class="boost-track">
+                <div id="hud-boost-fill" class="boost-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-pill hud-actions">
+            <button id="btn-launch" type="button" class="pill-btn pill-cta">Glide</button>
+            <button type="button" class="pill-btn is-selected" data-cam-mode="reference">Reference</button>
+            <button type="button" class="pill-btn" data-cam-mode="orbit">Orbit</button>
+            <button id="btn-reset" type="button" class="pill-btn" title="Reset (R)">Reset</button>
+            <button id="btn-debug" type="button" class="pill-btn" title="Graphics Inspector (G)">Inspector</button>
+          </div>
+        </div>
+
+        <div class="hud-bottom-bar">
+          <div id="hud-controls-hint" class="controls-hint">
+            WASD / Arrows to fly · Space boost · V view · G inspector
+          </div>
+        </div>
+      </section>
+
+      <div id="touch-controls" aria-hidden="true">
+        <div id="touch-stick">
+          <div id="touch-knob"></div>
+        </div>
+        <button id="dash-button" type="button">Breeze</button>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

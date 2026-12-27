@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+artifacts/
+.agents/
+*.log
+.DS_Store

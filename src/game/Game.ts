@@ -1,0 +1,472 @@
+import * as THREE from 'three';
+import { createMaterialLibrary, type SharedMaterialKit } from '../assets/MaterialLibrary';
+import { InputController } from '../core/InputController';
+import { Loop } from '../core/Loop';
+import { createRenderer, resizeRenderer } from '../core/Renderer';
+import { PaperPlane } from '../entities/PaperPlane';
+import { CameraRig, type CameraMode } from '../systems/CameraRig';
+import { DebugTools, type GraphicsTuning } from '../systems/DebugTools';
+import { Hud } from '../systems/Hud';
+import { LightingRig } from '../systems/LightingRig';
+import { RenderPipeline } from '../systems/RenderPipeline';
+import { createSeededRandom } from '../utils/random';
+import { RiverSystem } from '../world/RiverSystem';
+import { SkyAndAtmosphere } from '../world/SkyAndAtmosphere';
+import { TerrainSystem } from '../world/TerrainSystem';
+import { VegetationSystem } from '../world/VegetationSystem';
+import { LANDMARK_COORDS, WATER_LEVEL, sampleTerrainHeight } from '../world/WorldFields';
+import { PastoralSheep } from '../world/landmarks/PastoralSheep';
+import { createStoneBridge } from '../world/landmarks/StoneBridge';
+import { VillageKit } from '../world/landmarks/VillageKit';
+import { Windmill } from '../world/landmarks/Windmill';
+
+const VALID_TEST_STATES = new Set([
+  'reference-shot',
+  'no-post',
+  'active-play',
+  'windmill-overview',
+  'debug-normals',
+]);
+
+/**
+ * Main orchestrator for the Paper Plane Countryside prototype.
+ * Integrates every visual system, flight loop, ordered post-processing pipeline,
+ * deterministic test hooks, and live renderer diagnostics.
+ */
+export class Game {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.25, 700);
+  private readonly input: InputController;
+  private readonly materials: SharedMaterialKit;
+  private readonly lighting: LightingRig;
+  private readonly sky: SkyAndAtmosphere;
+  private readonly terrain: TerrainSystem;
+  private readonly river: RiverSystem;
+  private readonly bridge: THREE.Group;
+  private readonly village: VillageKit;
+  private readonly windmill: Windmill;
+  private readonly sheep: PastoralSheep;
+  private readonly vegetation: VegetationSystem;
+  private readonly plane: PaperPlane;
+  private readonly cameraRig: CameraRig;
+  private readonly pipeline: RenderPipeline;
+  private readonly hud: Hud;
+  private readonly debugTools: DebugTools;
+  private readonly loop: Loop;
+
+  private readonly tuning: GraphicsTuning = {
+    cameraMode: 'reference',
+    debugView: 'final',
+    postProcessing: true,
+    exposure: 1.0,
+    bloomStrength: 0.18,
+    sunElevation: 26,
+    sunAzimuth: -127,
+    windStrength: 0.24,
+    maxDpr: 2,
+  };
+
+  private rng = createSeededRandom(42);
+  private frame = 0;
+  private elapsed = 0;
+  private flying = false;
+  private pausedForScreenshot = false;
+  private reducedMotion = false;
+  private cleanHud = false;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.renderer = createRenderer(canvas);
+    this.renderer.toneMappingExposure = this.tuning.exposure;
+
+    const stick = document.querySelector<HTMLElement>('#touch-stick');
+    const knob = document.querySelector<HTMLElement>('#touch-knob');
+    const boostButton = document.querySelector<HTMLElement>('#dash-button');
+    this.input = new InputController(stick, knob, boostButton);
+
+    // 1. Shared material library + lighting rig
+    this.materials = createMaterialLibrary();
+    this.lighting = new LightingRig(this.scene, this.renderer);
+    this.lighting.setSunElevationAzimuth(this.tuning.sunElevation, this.tuning.sunAzimuth);
+
+    // 2. Sky dome, horizon aerial perspective & sculpted low-poly cumulus clouds
+    this.sky = new SkyAndAtmosphere(
+      this.scene,
+      this.lighting.sunDirection,
+      this.materials.cloudFaceted,
+      42,
+    );
+
+    // 3. Valley terrain + distant layered blue-slate mountain ranges
+    this.terrain = new TerrainSystem();
+    this.scene.add(this.terrain.group);
+
+    // 4. Winding sparkling river + bank rocks/reeds + twin-arch stone bridge
+    this.river = new RiverSystem(this.lighting.sunDirection, this.materials.rockGray, 42);
+    this.scene.add(this.river.group);
+
+    this.bridge = createStoneBridge(this.materials);
+    this.scene.add(this.bridge);
+
+    // 5. Cotswold village, church tower, hillside windmill, and grazing sheep flock
+    this.village = new VillageKit(this.materials, 42);
+    this.scene.add(this.village.group);
+
+    this.windmill = new Windmill(this.materials, 42);
+    this.scene.add(this.windmill.group);
+
+    this.sheep = new PastoralSheep(this.materials, 42);
+    this.scene.add(this.sheep.group);
+
+    // 6. Instanced trees, hedgerows, dense waving golden wheat, wildflowers & launch grove framing
+    this.vegetation = new VegetationSystem(this.materials, this.lighting.sunDirection, 42);
+    this.scene.add(this.vegetation.group);
+
+    // 7. Hero folded paper plane, wingtip vortex trails & dynamic ground shadow
+    this.plane = new PaperPlane(this.materials);
+    this.scene.add(this.plane.group);
+    this.scene.add(this.plane.trailGroup);
+    this.scene.add(this.plane.contactShadowMesh);
+
+    // 8. Camera rig & ordered HDR post-processing pipeline
+    this.cameraRig = new CameraRig(this.camera, canvas);
+    this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
+    this.pipeline.setBloomStrength(this.tuning.bloomStrength);
+
+    // 9. Minimal pastoral HUD & graphics debug inspector
+    this.hud = new Hud({
+      onStartFlight: () => this.startFlight(),
+      onSelectCamera: (mode) => this.selectCameraMode(mode),
+      onReset: () => this.resetToReference(),
+      onToggleDebug: () => this.debugTools.toggle(),
+    });
+
+    this.debugTools = new DebugTools(this.tuning, () => this.applyTuning());
+
+    this.input.setActions({
+      onToggleCameraMode: () => this.cycleCameraMode(),
+      onReset: () => this.resetToReference(),
+      onToggleDebug: () => this.debugTools.toggle(),
+      onTogglePost: () => {
+        this.tuning.postProcessing = !this.tuning.postProcessing;
+        this.applyTuning();
+        this.debugTools.refreshDisplay();
+      },
+    });
+
+    this.syncViewportSize(true);
+    this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+    this.sky.update(this.camera.position, 0, this.lighting.sunDirection);
+
+    // Expose scene & renderer for console/Playwright verification (threejs-materials-lighting)
+    Object.assign(window, { scene: this.scene, renderer: this.renderer, camera: this.camera });
+
+    this.installTestHooks();
+    this.publishDiagnostics();
+
+    this.loop = new Loop(
+      (delta, elapsed) => this.update(delta, elapsed),
+      () => this.render(),
+    );
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+
+  private startFlight(): void {
+    if (!this.flying) {
+      this.flying = true;
+      this.tuning.cameraMode = 'chase';
+      this.cameraRig.setMode('chase', this.plane);
+      this.pipeline.setCornerDofEnabled(false);
+      this.debugTools.refreshDisplay();
+    }
+  }
+
+  private resetToReference(): void {
+    this.flying = false;
+    this.cleanHud = false;
+    this.hud.setCleanMode(false);
+    this.tuning.cameraMode = 'reference';
+    this.plane.resetToReferencePose();
+    this.cameraRig.setMode('reference', this.plane);
+    this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+    this.debugTools.refreshDisplay();
+  }
+
+  private selectCameraMode(mode: CameraMode): void {
+    this.tuning.cameraMode = mode;
+    if (mode === 'reference') {
+      this.flying = false;
+      this.plane.resetToReferencePose();
+    } else if (mode === 'chase') {
+      this.flying = true;
+    }
+    this.cameraRig.setMode(mode, this.plane);
+    this.pipeline.setCornerDofEnabled(mode === 'reference');
+    this.debugTools.refreshDisplay();
+  }
+
+  private cycleCameraMode(): void {
+    const order: CameraMode[] = ['reference', 'chase', 'orbit'];
+    const next = order[(order.indexOf(this.tuning.cameraMode) + 1) % order.length];
+    this.selectCameraMode(next);
+  }
+
+  private applyTuning(): void {
+    this.renderer.toneMappingExposure = this.tuning.exposure;
+    this.pipeline.postEnabled = this.tuning.postProcessing;
+    this.pipeline.setBloomStrength(this.tuning.bloomStrength);
+    this.pipeline.setCornerDofEnabled(this.tuning.cameraMode === 'reference');
+    this.sky.setPostEnabled(this.tuning.postProcessing);
+    this.river.setPostEnabled(this.tuning.postProcessing);
+    this.vegetation.setPostEnabled(this.tuning.postProcessing);
+    this.lighting.setSunElevationAzimuth(this.tuning.sunElevation, this.tuning.sunAzimuth);
+    this.terrain.setDebugMode(this.tuning.debugView);
+    this.vegetation.wheatUniforms.uWindStrength.value = this.tuning.windStrength;
+
+    if (this.cameraRig.mode !== this.tuning.cameraMode) {
+      this.selectCameraMode(this.tuning.cameraMode);
+    }
+    this.syncViewportSize(true);
+  }
+
+  private syncViewportSize(force = false): void {
+    const isMobile = window.innerWidth <= 768;
+    const dprCap = isMobile ? Math.min(this.tuning.maxDpr, 1.5) : this.tuning.maxDpr;
+    const resized = resizeRenderer(this.renderer, this.camera, dprCap);
+    if (resized || force) {
+      const w = Math.max(1, Math.floor(this.canvas.clientWidth || window.innerWidth));
+      const h = Math.max(1, Math.floor(this.canvas.clientHeight || window.innerHeight));
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+      this.pipeline.setSize(w, h, dpr);
+    }
+  }
+
+  private update(delta: number, _wallElapsed: number): void {
+    this.frame += 1;
+    this.syncViewportSize();
+
+    if (this.pausedForScreenshot) {
+      this.publishDiagnostics();
+      return;
+    }
+
+    // Pressing any flight control immediately launches from the Reference Shot into Free Glide!
+    if (!this.flying && this.tuning.cameraMode === 'reference' && this.input.hasFlightInput()) {
+      this.startFlight();
+    }
+
+    const animDelta = this.reducedMotion ? 0 : delta;
+    this.elapsed += animDelta;
+
+    const inputState = this.input.getState();
+    this.plane.updateFlight(delta, this.elapsed, inputState, this.flying, this.reducedMotion);
+    this.cameraRig.update(delta, this.plane);
+
+    // Keep directional shadow frustum cleanly texel-snapped ahead of camera/plane
+    const shadowFocus = this.flying
+      ? new THREE.Vector3(this.plane.position.x, 4, this.plane.position.z - 22)
+      : new THREE.Vector3(0, 4, -12);
+    this.lighting.updateShadowFocus(shadowFocus);
+
+    // Update dynamic environment animations (frozen cleanly under reducedMotion)
+    this.sky.update(this.camera.position, this.elapsed, this.lighting.sunDirection);
+    this.river.update(this.elapsed, this.lighting.sunDirection);
+    this.village.update(this.elapsed);
+    this.windmill.update(this.elapsed);
+    this.sheep.update(this.elapsed);
+    this.vegetation.update(this.elapsed, this.lighting.sunDirection);
+
+    const groundH = Math.max(WATER_LEVEL, sampleTerrainHeight(this.plane.position.x, this.plane.position.z));
+    this.hud.setCleanMode(this.cleanHud);
+    this.hud.update(
+      this.plane.speed,
+      this.plane.position.y - groundH,
+      this.plane.boostCharge,
+      this.cameraRig.mode,
+      this.flying,
+    );
+
+    this.publishDiagnostics();
+  }
+
+  private render(): void {
+    this.pipeline.render();
+  }
+
+  private installTestHooks(): void {
+    window.__THREE_GAME_TEST_HOOKS__ = {
+      seed: (value: number) => {
+        this.rng = createSeededRandom(value);
+        void this.rng;
+      },
+      setState: (name: string) => {
+        if (!VALID_TEST_STATES.has(name)) {
+          throw new Error(`Unknown test state: ${name}`);
+        }
+
+        // Reset shared visual knobs first so states never bleed into one another
+        this.tuning.debugView = 'final';
+        this.tuning.postProcessing = true;
+        this.terrain.setDebugMode('final');
+        this.pipeline.postEnabled = true;
+        this.pipeline.setCornerDofEnabled(false);
+        this.sky.setPostEnabled(true);
+        this.river.setPostEnabled(true);
+        this.vegetation.setPostEnabled(true);
+        this.cleanHud = false;
+        this.hud.setCleanMode(false);
+        this.elapsed = 1.6;
+
+        if (name === 'reference-shot' || name === 'no-post') {
+          this.flying = false;
+          this.cleanHud = true;
+          this.hud.setCleanMode(true);
+          this.tuning.cameraMode = 'reference';
+          this.tuning.postProcessing = name !== 'no-post';
+          this.pipeline.postEnabled = this.tuning.postProcessing;
+          this.pipeline.setCornerDofEnabled(this.tuning.postProcessing);
+          this.sky.setPostEnabled(this.tuning.postProcessing);
+          this.river.setPostEnabled(this.tuning.postProcessing);
+          this.vegetation.setPostEnabled(this.tuning.postProcessing);
+          this.plane.resetToReferencePose();
+          this.cameraRig.setMode('reference', this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+          this.windmill.stabilizeVisuals();
+        } else if (name === 'active-play') {
+          this.flying = true;
+          this.cleanHud = false;
+          this.hud.setCleanMode(false);
+          this.tuning.cameraMode = 'chase';
+          this.plane.position.set(-0.5, 8.6, -4.5);
+          this.plane.yaw = -0.1;
+          this.plane.pitch = -0.05;
+          this.plane.roll = -0.18;
+          this.plane.speed = 16.4;
+          this.plane.boostCharge = 0.85;
+          // Seed clean curving mid-flight trails behind the banking plane
+          this.plane.updateFlight(0.016, this.elapsed, { turn: 0.22, pitch: 0, boost: false }, true, true);
+          for (let i = 0; i < 34; i += 1) {
+            this.plane.updateFlight(0.024, this.elapsed + i * 0.024, { turn: 0.16, pitch: -0.02, boost: false }, true, true);
+          }
+          this.cameraRig.setMode('chase', this.plane);
+          this.cameraRig.snapToChase(this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(this.plane.position.x, 4, this.plane.position.z - 22));
+        } else if (name === 'windmill-overview') {
+          this.flying = false;
+          this.cleanHud = true;
+          this.hud.setCleanMode(true);
+          this.plane.resetToReferencePose();
+          this.cameraRig.snapToOverview(
+            new THREE.Vector3(-4, 21, -18),
+            new THREE.Vector3(28, 14, -66),
+            44,
+          );
+          this.lighting.updateShadowFocus(new THREE.Vector3(20, 8, -54));
+        } else if (name === 'debug-normals') {
+          this.flying = false;
+          this.cleanHud = true;
+          this.hud.setCleanMode(true);
+          this.tuning.debugView = 'normals';
+          this.terrain.setDebugMode('normals');
+          this.plane.resetToReferencePose();
+          this.cameraRig.setMode('reference', this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+        }
+
+        // Sync dynamic shaders & animations to deterministic timestamp before capture
+        this.sky.update(this.camera.position, this.elapsed, this.lighting.sunDirection);
+        this.river.update(this.elapsed, this.lighting.sunDirection);
+        this.village.update(this.elapsed);
+        this.sheep.update(this.elapsed);
+        this.vegetation.update(this.elapsed, this.lighting.sunDirection);
+
+        const groundH = Math.max(WATER_LEVEL, sampleTerrainHeight(this.plane.position.x, this.plane.position.z));
+        this.hud.update(
+          this.plane.speed,
+          this.plane.position.y - groundH,
+          this.plane.boostCharge,
+          this.cameraRig.mode,
+          this.flying,
+        );
+
+        this.syncViewportSize(true);
+        this.render();
+        this.publishDiagnostics();
+        return { state: name };
+      },
+      setPausedForScreenshot: (paused: boolean) => {
+        this.pausedForScreenshot = paused;
+      },
+      setReducedMotion: (enabled: boolean) => {
+        this.reducedMotion = enabled;
+        if (enabled) {
+          this.plane.stabilizeVisuals();
+          this.windmill.stabilizeVisuals();
+        }
+        this.render();
+        this.publishDiagnostics();
+      },
+      hideDebugUi: (hidden: boolean) => {
+        this.debugTools.setHidden(hidden);
+      },
+    };
+  }
+
+  private publishDiagnostics(): void {
+    const info = this.renderer.info;
+    window.__THREE_GAME_DIAGNOSTICS__ = {
+      frame: this.frame,
+      elapsed: this.elapsed,
+      score: 0,
+      targetScore: 0,
+      complete: false,
+      player: {
+        position: {
+          x: Number(this.plane.position.x.toFixed(2)),
+          y: Number(this.plane.position.y.toFixed(2)),
+          z: Number(this.plane.position.z.toFixed(2)),
+        },
+        speed: Number(this.plane.speed.toFixed(2)),
+      },
+      renderer: {
+        calls: this.pipeline.lastFrameStats.calls || info.render.calls,
+        triangles: this.pipeline.lastFrameStats.triangles || info.render.triangles,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+      },
+      canvas: {
+        clientWidth: this.canvas.clientWidth,
+        clientHeight: this.canvas.clientHeight,
+        width: this.canvas.width,
+        height: this.canvas.height,
+        dpr: this.renderer.getPixelRatio(),
+      },
+    };
+  }
+
+  dispose(): void {
+    this.loop.stop();
+    this.input.dispose();
+    this.debugTools.dispose();
+    this.cameraRig.dispose();
+    this.pipeline.dispose();
+    this.lighting.dispose();
+    this.sky.dispose();
+    this.terrain.dispose();
+    this.river.dispose();
+    this.village.dispose();
+    this.windmill.dispose();
+    this.sheep.dispose();
+    this.vegetation.dispose();
+    this.plane.dispose();
+    this.materials.dispose();
+    this.renderer.dispose();
+    window.__THREE_GAME_DIAGNOSTICS__ = undefined;
+    window.__THREE_GAME_TEST_HOOKS__ = undefined;
+  }
+}
+
+void LANDMARK_COORDS;
