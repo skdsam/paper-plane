@@ -385,6 +385,10 @@ export class PaperPlane {
     this.updateContactShadow();
   }
 
+  setTrailStrength(strength: number): void {
+    this.trailMaterial.uniforms.uOpacity.value = .64 * strength;
+  }
+
   private seedReferenceTrails(): void {
     this.group.updateMatrixWorld(true);
     const leftStart = this.leftTipLocal.clone().applyMatrix4(this.group.matrixWorld);

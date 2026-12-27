@@ -53,6 +53,7 @@ test('renders a nonblank interactive game canvas', async ({ page }, testInfo) =>
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.goto('/');
+  await page.getByRole('button', {name:'Skip intro'}).click();
   await expect(page.locator('#game-canvas')).toBeVisible();
   await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
 

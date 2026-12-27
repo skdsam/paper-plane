@@ -142,6 +142,7 @@ export class RenderPipeline {
   }
 
   setBloomStrength(strength: number): void {
+    this.bloomPass.enabled = strength > 0;
     this.bloomPass.strength = strength;
   }
 

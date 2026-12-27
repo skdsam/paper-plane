@@ -1,3 +1,4 @@
+import { playIntro } from './Intro';
 import * as THREE from 'three';
 import { createMaterialLibrary, type SharedMaterialKit } from '../assets/MaterialLibrary';
 import { InputController } from '../core/InputController';
@@ -170,8 +171,29 @@ export class Game {
     );
   }
 
+  private intro?: ReturnType<typeof playIntro>;
+
   start(): void {
-    this.loop.start();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.loop.start();
+      return;
+    }
+    this.intro = playIntro({
+      renderer: this.renderer, world: this.scene, camera: this.camera, plane: this.plane,
+      resize: () => this.syncViewportSize(),
+      renderWorld: (elapsed, bloom) => {
+        this.pipeline.setBloomStrength(this.tuning.bloomStrength * bloom);
+        this.elapsed = elapsed;
+        this.updateLandscape();
+        this.render();
+      },
+      done: () => {
+        this.pipeline.setBloomStrength(this.tuning.bloomStrength);
+        this.cameraRig.snapToReference();
+        this.intro = undefined;
+        this.loop.start();
+      },
+    });
   }
 
   private startFlight(): void {
@@ -271,13 +293,7 @@ export class Game {
       : new THREE.Vector3(0, 4, -12);
     this.lighting.updateShadowFocus(shadowFocus);
 
-    // Update dynamic environment animations (frozen cleanly under reducedMotion)
-    this.sky.update(this.camera.position, this.elapsed, this.lighting.sunDirection);
-    this.river.update(this.elapsed, this.lighting.sunDirection);
-    this.village.update(this.elapsed);
-    this.windmill.update(this.elapsed);
-    this.sheep.update(this.elapsed);
-    this.vegetation.update(this.elapsed, this.lighting.sunDirection);
+    this.updateLandscape();
 
     const groundH = Math.max(WATER_LEVEL, sampleTerrainHeight(this.plane.position.x, this.plane.position.z));
     this.hud.setCleanMode(this.cleanHud);
@@ -290,6 +306,15 @@ export class Game {
     );
 
     this.publishDiagnostics();
+  }
+
+  private updateLandscape(): void {
+    this.sky.update(this.camera.position, this.elapsed, this.lighting.sunDirection);
+    this.river.update(this.elapsed, this.lighting.sunDirection);
+    this.village.update(this.elapsed);
+    this.windmill.update(this.elapsed);
+    this.sheep.update(this.elapsed);
+    this.vegetation.update(this.elapsed, this.lighting.sunDirection);
   }
 
   private render(): void {
@@ -307,6 +332,7 @@ export class Game {
           throw new Error(`Unknown test state: ${name}`);
         }
 
+        this.intro?.finish();
         // Reset shared visual knobs first so states never bleed into one another
         this.tuning.debugView = 'final';
         this.tuning.postProcessing = true;
@@ -448,6 +474,7 @@ export class Game {
   }
 
   dispose(): void {
+    this.intro?.cleanup();
     this.loop.stop();
     this.input.dispose();
     this.debugTools.dispose();
