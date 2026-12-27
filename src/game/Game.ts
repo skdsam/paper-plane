@@ -10,7 +10,14 @@ import { DebugTools, type GraphicsTuning } from '../systems/DebugTools';
 import { Hud } from '../systems/Hud';
 import { LightingRig } from '../systems/LightingRig';
 import { RenderPipeline } from '../systems/RenderPipeline';
+import {
+  hasNoteContent,
+  readNoteFromUrl,
+  sanitizeNote,
+  type PaperNote,
+} from '../utils/messageLink';
 import { createSeededRandom } from '../utils/random';
+import { DeliveryBeacon } from '../world/DeliveryBeacon';
 import { RiverSystem } from '../world/RiverSystem';
 import { SkyAndAtmosphere } from '../world/SkyAndAtmosphere';
 import { TerrainSystem } from '../world/TerrainSystem';
@@ -27,11 +34,14 @@ const VALID_TEST_STATES = new Set([
   'active-play',
   'windmill-overview',
   'debug-normals',
+  'compose-intro',
+  'unfold-letter',
 ]);
 
 /**
  * Main orchestrator for the Paper Plane Countryside prototype.
- * Integrates every visual system, flight loop, ordered post-processing pipeline,
+ * Integrates every visual system, 3D folding bedroom intro, live paper message sharing,
+ * delivery beacon & letter unfold modal, flight loop, ordered post-processing pipeline,
  * deterministic test hooks, and live renderer diagnostics.
  */
 export class Game {
@@ -45,6 +55,7 @@ export class Game {
   private readonly terrain: TerrainSystem;
   private readonly river: RiverSystem;
   private readonly bridge: THREE.Group;
+  private readonly deliveryBeacon: DeliveryBeacon;
   private readonly village: VillageKit;
   private readonly windmill: Windmill;
   private readonly sheep: PastoralSheep;
@@ -75,6 +86,10 @@ export class Game {
   private pausedForScreenshot = false;
   private reducedMotion = false;
   private cleanHud = false;
+  private currentNote: PaperNote = { to: '', body: '', from: '' };
+  private incomingSharedLink = false;
+  private noteDelivered = false;
+  private intro?: ReturnType<typeof playIntro>;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = createRenderer(canvas);
@@ -102,12 +117,15 @@ export class Game {
     this.terrain = new TerrainSystem();
     this.scene.add(this.terrain.group);
 
-    // 4. Winding sparkling river + bank rocks/reeds + twin-arch stone bridge
+    // 4. Winding sparkling river + bank rocks/reeds + twin-arch stone bridge + delivery beacon
     this.river = new RiverSystem(this.lighting.sunDirection, this.materials.rockGray, 42);
     this.scene.add(this.river.group);
 
     this.bridge = createStoneBridge(this.materials);
     this.scene.add(this.bridge);
+
+    this.deliveryBeacon = new DeliveryBeacon();
+    this.scene.add(this.deliveryBeacon.group);
 
     // 5. Cotswold village, church tower, hillside windmill, and grazing sheep flock
     this.village = new VillageKit(this.materials, 42);
@@ -134,13 +152,29 @@ export class Game {
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
     this.pipeline.setBloomStrength(this.tuning.bloomStrength);
 
-    // 9. Minimal pastoral HUD & graphics debug inspector
+    // 9. Minimal pastoral HUD, paper message composer, unfolded letter modal & graphics debug inspector
+    const incoming = readNoteFromUrl();
+    if (incoming) {
+      this.currentNote = incoming;
+      this.incomingSharedLink = true;
+      this.noteDelivered = false;
+    }
+
     this.hud = new Hud({
       onStartFlight: () => this.startFlight(),
       onSelectCamera: (mode) => this.selectCameraMode(mode),
       onReset: () => this.resetToReference(),
       onToggleDebug: () => this.debugTools.toggle(),
+      onNoteChanged: (note) => this.handleNoteChanged(note, false),
+      onOpenLetter: () => this.openUnfoldedLetter(),
+      onCloseLetter: () => {
+        // Resumes flight smoothly when letter modal closes
+      },
     });
+    this.hud.loadNote(this.currentNote, this.incomingSharedLink);
+    if (hasNoteContent(this.currentNote)) {
+      this.materials.paintPaperMessage(this.currentNote);
+    }
 
     this.debugTools = new DebugTools(this.tuning, () => this.applyTuning());
 
@@ -171,15 +205,22 @@ export class Game {
     );
   }
 
-  private intro?: ReturnType<typeof playIntro>;
-
   start(): void {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Recipients opening a shared #note=... link arrive directly in the valley with their folded plane ready to glide & open!
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || this.incomingSharedLink) {
+      if (this.incomingSharedLink) {
+        this.hud.setIntroVisible(true);
+      }
       this.loop.start();
       return;
     }
     this.intro = playIntro({
-      renderer: this.renderer, world: this.scene, camera: this.camera, plane: this.plane,
+      renderer: this.renderer,
+      world: this.scene,
+      camera: this.camera,
+      plane: this.plane,
+      initialNote: this.currentNote,
+      onNoteChanged: (note) => this.handleNoteChanged(note, true),
       resize: () => this.syncViewportSize(),
       renderWorld: (elapsed, bloom) => {
         this.pipeline.setBloomStrength(this.tuning.bloomStrength * bloom);
@@ -196,9 +237,23 @@ export class Game {
     });
   }
 
+  private handleNoteChanged(note: PaperNote, fromIntro: boolean): void {
+    this.currentNote = sanitizeNote(note);
+    this.noteDelivered = false;
+    this.materials.paintPaperMessage(hasNoteContent(this.currentNote) ? this.currentNote : null);
+    if (fromIntro) {
+      this.hud.loadNote(this.currentNote, false);
+    }
+  }
+
+  private openUnfoldedLetter(): void {
+    this.hud.showUnfoldedLetter(this.currentNote);
+  }
+
   private startFlight(): void {
     if (!this.flying) {
       this.flying = true;
+      this.hud.setIntroVisible(false);
       this.tuning.cameraMode = 'chase';
       this.cameraRig.setMode('chase', this.plane);
       this.pipeline.setCornerDofEnabled(false);
@@ -209,6 +264,9 @@ export class Game {
   private resetToReference(): void {
     this.flying = false;
     this.cleanHud = false;
+    this.noteDelivered = false;
+    this.deliveryBeacon.setActive(false);
+    this.hud.hideUnfoldedLetter();
     this.hud.setCleanMode(false);
     this.tuning.cameraMode = 'reference';
     this.plane.resetToReferencePose();
@@ -224,6 +282,7 @@ export class Game {
       this.plane.resetToReferencePose();
     } else if (mode === 'chase') {
       this.flying = true;
+      this.hud.setIntroVisible(false);
     }
     this.cameraRig.setMode(mode, this.plane);
     this.pipeline.setCornerDofEnabled(mode === 'reference');
@@ -275,8 +334,10 @@ export class Game {
       return;
     }
 
+    const letterOpen = this.hud.isLetterOpen();
+
     // Pressing any flight control immediately launches from the Reference Shot into Free Glide!
-    if (!this.flying && this.tuning.cameraMode === 'reference' && this.input.hasFlightInput()) {
+    if (!letterOpen && !this.flying && this.tuning.cameraMode === 'reference' && this.input.hasFlightInput()) {
       this.startFlight();
     }
 
@@ -284,7 +345,9 @@ export class Game {
     this.elapsed += animDelta;
 
     const inputState = this.input.getState();
-    this.plane.updateFlight(delta, this.elapsed, inputState, this.flying, this.reducedMotion);
+    if (!letterOpen) {
+      this.plane.updateFlight(delta, this.elapsed, inputState, this.flying, this.reducedMotion);
+    }
     this.cameraRig.update(delta, this.plane);
 
     // Keep directional shadow frustum cleanly texel-snapped ahead of camera/plane
@@ -295,6 +358,15 @@ export class Game {
 
     this.updateLandscape();
 
+    const deliveryPending = hasNoteContent(this.currentNote) && !this.noteDelivered;
+    this.deliveryBeacon.setActive(this.flying && deliveryPending && !this.cleanHud);
+    this.deliveryBeacon.update(this.elapsed);
+    if (!letterOpen && this.flying && deliveryPending && this.deliveryBeacon.checkDelivery(this.plane.position)) {
+      this.noteDelivered = true;
+      this.deliveryBeacon.setActive(false);
+      this.openUnfoldedLetter();
+    }
+
     const groundH = Math.max(WATER_LEVEL, sampleTerrainHeight(this.plane.position.x, this.plane.position.z));
     this.hud.setCleanMode(this.cleanHud);
     this.hud.update(
@@ -303,6 +375,7 @@ export class Game {
       this.plane.boostCharge,
       this.cameraRig.mode,
       this.flying,
+      deliveryPending,
     );
 
     this.publishDiagnostics();
@@ -343,13 +416,17 @@ export class Game {
         this.river.setPostEnabled(true);
         this.vegetation.setPostEnabled(true);
         this.cleanHud = false;
+        this.deliveryBeacon.setActive(false);
         this.hud.setCleanMode(false);
+        this.hud.hideUnfoldedLetter();
+        this.hud.setIntroVisible(false);
         this.elapsed = 1.6;
 
         if (name === 'reference-shot' || name === 'no-post') {
           this.flying = false;
           this.cleanHud = true;
           this.hud.setCleanMode(true);
+          this.materials.paintPaperMessage(null);
           this.tuning.cameraMode = 'reference';
           this.tuning.postProcessing = name !== 'no-post';
           this.pipeline.postEnabled = this.tuning.postProcessing;
@@ -375,7 +452,13 @@ export class Game {
           // Seed clean curving mid-flight trails behind the banking plane
           this.plane.updateFlight(0.016, this.elapsed, { turn: 0.22, pitch: 0, boost: false }, true, true);
           for (let i = 0; i < 34; i += 1) {
-            this.plane.updateFlight(0.024, this.elapsed + i * 0.024, { turn: 0.16, pitch: -0.02, boost: false }, true, true);
+            this.plane.updateFlight(
+              0.024,
+              this.elapsed + i * 0.024,
+              { turn: 0.16, pitch: -0.02, boost: false },
+              true,
+              true,
+            );
           }
           this.cameraRig.setMode('chase', this.plane);
           this.cameraRig.snapToChase(this.plane);
@@ -400,6 +483,31 @@ export class Game {
           this.plane.resetToReferencePose();
           this.cameraRig.setMode('reference', this.plane);
           this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+        } else if (name === 'compose-intro') {
+          this.flying = false;
+          this.cleanHud = false;
+          this.hud.setCleanMode(false);
+          this.tuning.cameraMode = 'reference';
+          this.plane.resetToReferencePose();
+          this.cameraRig.setMode('reference', this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+          this.hud.setIntroVisible(true);
+        } else if (name === 'unfold-letter') {
+          this.flying = false;
+          this.cleanHud = false;
+          this.hud.setCleanMode(false);
+          this.tuning.cameraMode = 'reference';
+          this.plane.resetToReferencePose();
+          this.cameraRig.setMode('reference', this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
+          const previewNote: PaperNote = hasNoteContent(this.currentNote)
+            ? this.currentNote
+            : {
+                to: 'Alex',
+                body: 'Meet me by the stone bridge at sunset — I folded this plane across the valley just for you!',
+                from: 'Sam',
+              };
+          this.hud.showUnfoldedLetter(previewNote);
         }
 
         // Sync dynamic shaders & animations to deterministic timestamp before capture
@@ -416,6 +524,7 @@ export class Game {
           this.plane.boostCharge,
           this.cameraRig.mode,
           this.flying,
+          hasNoteContent(this.currentNote) && !this.noteDelivered,
         );
 
         this.syncViewportSize(true);
@@ -443,12 +552,13 @@ export class Game {
 
   private publishDiagnostics(): void {
     const info = this.renderer.info;
+    const hasNote = hasNoteContent(this.currentNote);
     window.__THREE_GAME_DIAGNOSTICS__ = {
       frame: this.frame,
       elapsed: this.elapsed,
-      score: 0,
-      targetScore: 0,
-      complete: false,
+      score: this.noteDelivered ? 1 : 0,
+      targetScore: hasNote ? 1 : 0,
+      complete: this.noteDelivered,
       player: {
         position: {
           x: Number(this.plane.position.x.toFixed(2)),
@@ -484,6 +594,7 @@ export class Game {
     this.sky.dispose();
     this.terrain.dispose();
     this.river.dispose();
+    this.deliveryBeacon.dispose();
     this.village.dispose();
     this.windmill.dispose();
     this.sheep.dispose();

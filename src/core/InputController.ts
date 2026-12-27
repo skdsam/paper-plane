@@ -90,7 +90,14 @@ export class InputController {
     }
   }
 
+  private isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (this.isTypingTarget(event.target)) return;
     if (event.repeat) return;
     this.keys.add(event.code);
 
@@ -101,6 +108,7 @@ export class InputController {
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    if (this.isTypingTarget(event.target)) return;
     this.keys.delete(event.code);
   };
 

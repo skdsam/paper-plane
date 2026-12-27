@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import type { PaperNote } from '../utils/messageLink';
 import { createSeededRandom } from '../utils/random';
 
 export interface PaperTextureBundle {
   albedo: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
   roughness: THREE.CanvasTexture;
+  paintMessage: (note: PaperNote | null) => void;
 }
 
 export interface StoneTextureBundle {
@@ -182,10 +184,63 @@ export function createPaperTextures(seed = 101): PaperTextureBundle {
   rCtx.fill();
   rCtx.restore();
 
+  // Preserve crisp clean base stock image so repainting a custom message onto the folded paper is instant!
+  const [baseSnapshotCanvas, snapCtx] = makeCanvas(size, size);
+  snapCtx.drawImage(albedoCanvas, 0, 0);
+
+  const albedoTex = configureTexture(albedoCanvas, true, 1, 1, false);
+  const bumpTex = configureTexture(bumpCanvas, false, 1, 1, false);
+  const roughTex = configureTexture(roughCanvas, false, 1, 1, false);
+
+  /**
+   * Pens faint, tactile handwritten message lines along the folded paper wings so the player can
+   * genuinely glimpse their personal message folded into the plane (while keeping white stock & red stripes crisp!).
+   */
+  const paintMessage = (note: PaperNote | null): void => {
+    aCtx.clearRect(0, 0, size, size);
+    aCtx.drawImage(baseSnapshotCanvas, 0, 0);
+
+    if (note && note.body.trim().length > 0) {
+      aCtx.save();
+      // Subtle translucent slate-indigo fountain ink peeking softly along the left wing panel
+      aCtx.fillStyle = 'rgba(42, 62, 102, 0.42)';
+      aCtx.font = 'italic 600 22px Georgia, "Times New Roman", serif';
+      aCtx.textAlign = 'left';
+
+      const lines: string[] = [];
+      if (note.to) lines.push(`Dear ${note.to},`);
+      const words = note.body.split(/\s+/);
+      let current = '';
+      for (const word of words) {
+        const next = current ? `${current} ${word}` : word;
+        if (next.length > 26 && current) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = next;
+        }
+        if (lines.length >= 5) break;
+      }
+      if (current && lines.length < 5) lines.push(current);
+      if (note.from && lines.length < 6) lines.push(`— ${note.from}`);
+
+      // Paint gently angled along the left folded wing surface (u: 0.16..0.46, v: 0.42..0.80)
+      aCtx.translate(size * 0.18, size * 0.56);
+      aCtx.rotate(-0.18);
+      lines.forEach((line, idx) => {
+        aCtx.fillText(line, 0, idx * 30, size * 0.28);
+      });
+      aCtx.restore();
+    }
+
+    albedoTex.needsUpdate = true;
+  };
+
   return {
-    albedo: configureTexture(albedoCanvas, true, 1, 1, false),
-    bump: configureTexture(bumpCanvas, false, 1, 1, false),
-    roughness: configureTexture(roughCanvas, false, 1, 1, false),
+    albedo: albedoTex,
+    bump: bumpTex,
+    roughness: roughTex,
+    paintMessage,
   };
 }
 

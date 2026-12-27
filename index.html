@@ -34,6 +34,8 @@
 
           <div class="hud-pill hud-actions">
             <button id="btn-launch" type="button" class="pill-btn pill-cta">Glide</button>
+            <button id="btn-compose-toggle" type="button" class="pill-btn" title="Write a message on the paper">Write Note</button>
+            <button id="btn-open-note" type="button" class="pill-btn pill-open is-hidden" title="Unfold the paper plane to read the message">Open Plane</button>
             <button type="button" class="pill-btn is-selected" data-cam-mode="reference">Reference</button>
             <button type="button" class="pill-btn" data-cam-mode="orbit">Orbit</button>
             <button id="btn-reset" type="button" class="pill-btn" title="Reset (R)">Reset</button>
@@ -41,12 +43,100 @@
           </div>
         </div>
 
+        <!-- Intro Stationery Card: Sender Compose OR Recipient Delivery Prompt -->
+        <div id="intro-card" class="intro-card is-collapsed" role="region" aria-label="Paper Plane Message">
+          <div class="paper-stripes" aria-hidden="true"></div>
+
+          <!-- Sender Compose View -->
+          <div id="intro-compose-view">
+            <div class="intro-header">
+              <div>
+                <p class="intro-eyebrow">Folded Paper Message</p>
+                <h1 class="intro-title">Write a note to send</h1>
+              </div>
+              <button id="btn-intro-dismiss" type="button" class="icon-close" aria-label="Hide note composer">&times;</button>
+            </div>
+
+            <div class="intro-row">
+              <label class="field-label">
+                <span>To</span>
+                <input id="note-to" type="text" maxlength="40" placeholder="Friend's name" autocomplete="off" />
+              </label>
+              <label class="field-label">
+                <span>From</span>
+                <input id="note-from" type="text" maxlength="40" placeholder="Your name" autocomplete="off" />
+              </label>
+            </div>
+
+            <label class="field-label field-body">
+              <div class="field-meta">
+                <span>Message on the paper</span>
+                <span id="note-char-count" class="char-count">0 / 260</span>
+              </div>
+              <textarea
+                id="note-body"
+                rows="3"
+                maxlength="260"
+                placeholder="Type a note to fold into the paper plane... then copy the link to send it!"
+              ></textarea>
+            </label>
+
+            <div class="intro-actions">
+              <button id="btn-copy-link" type="button" class="btn-secondary">Copy Share Link</button>
+              <button id="btn-preview-unfold" type="button" class="btn-ghost">Unfold</button>
+              <button id="btn-fold-glide" type="button" class="btn-primary">Fold &amp; Glide</button>
+            </div>
+            <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
+          </div>
+
+          <!-- Recipient Arrival View (shown when opening a shared #note=... link) -->
+          <div id="intro-receive-view" class="is-hidden">
+            <div class="intro-header">
+              <div>
+                <p class="intro-eyebrow">Special Delivery</p>
+                <h1 id="receive-title" class="intro-title">A paper plane arrived for you</h1>
+              </div>
+              <button id="btn-receive-dismiss" type="button" class="icon-close" aria-label="Dismiss card">&times;</button>
+            </div>
+            <p class="receive-copy">
+              Glide the paper plane through the golden ring above the stone bridge to land and unfold your message.
+            </p>
+            <div class="intro-actions">
+              <button id="btn-receive-open" type="button" class="btn-secondary">Open Now</button>
+              <button id="btn-receive-fly" type="button" class="btn-primary">Glide to Deliver</button>
+            </div>
+          </div>
+        </div>
+
         <div class="hud-bottom-bar">
+          <div id="delivery-banner" class="delivery-banner is-hidden">
+            Fly through the golden ring above the stone bridge to unfold the message
+          </div>
           <div id="hud-controls-hint" class="controls-hint">
             WASD / Arrows to fly · Space boost · V view · G inspector
           </div>
         </div>
       </section>
+
+      <!-- Unfolded Cotton-Rag Paper Letter Reveal Modal -->
+      <div id="letter-modal" class="letter-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="letter-greeting">
+        <div class="letter-sheet">
+          <div class="paper-stripes letter-stripes" aria-hidden="true"></div>
+          <div class="paper-crease-v" aria-hidden="true"></div>
+          <div class="paper-crease-d1" aria-hidden="true"></div>
+          <div class="paper-crease-d2" aria-hidden="true"></div>
+
+          <p class="letter-stamp">Unfolded Paper Plane</p>
+          <h2 id="letter-greeting" class="letter-greeting">Hello,</h2>
+          <p id="letter-body" class="letter-body"></p>
+          <p id="letter-signature" class="letter-signature"></p>
+
+          <div class="letter-actions">
+            <button id="btn-letter-reply" type="button" class="btn-secondary">Fold a Reply</button>
+            <button id="btn-letter-close" type="button" class="btn-primary">Keep Gliding</button>
+          </div>
+        </div>
+      </div>
 
       <div id="touch-controls" aria-hidden="true">
         <div id="touch-stick">

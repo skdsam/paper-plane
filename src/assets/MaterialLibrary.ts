@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PaperNote } from '../utils/messageLink';
 import {
   createContactShadowTexture,
   createPaperTextures,
@@ -10,6 +11,7 @@ import {
 export interface SharedMaterialKit {
   paperTop: THREE.MeshPhysicalMaterial;
   paperUnder: THREE.MeshStandardMaterial;
+  paintPaperMessage: (note: PaperNote | null) => void;
   bridgeStone: THREE.MeshStandardMaterial;
   cottageStone: THREE.MeshStandardMaterial;
   cottagePlaster: THREE.MeshStandardMaterial;
@@ -332,6 +334,7 @@ export function createMaterialLibrary(): SharedMaterialKit {
   return {
     paperTop,
     paperUnder,
+    paintPaperMessage: paperMaps.paintMessage,
     bridgeStone,
     cottageStone,
     cottagePlaster,

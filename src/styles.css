@@ -182,13 +182,242 @@ body,
   color: #fdfcf7;
 }
 
+.pill-btn.pill-open {
+  background: linear-gradient(135deg, #f3be3b, #df961a);
+  color: #271a06;
+}
+
+.pill-btn.pill-open:hover {
+  background: linear-gradient(135deg, #f8ca52, #e8a224);
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* === Intro Folded-Paper Message Composer Card === */
+.intro-card {
+  pointer-events: auto;
+  position: relative;
+  align-self: flex-start;
+  margin-top: auto;
+  margin-bottom: 10px;
+  width: min(370px, calc(100vw - 32px));
+  padding: 16px 18px 15px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(254, 251, 244, 0.93), rgba(244, 239, 227, 0.91));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 36px rgba(17, 45, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  overflow: hidden;
+  transition: opacity 220ms ease, transform 240ms ease;
+}
+
+.intro-card.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px);
+}
+
+/* Signature dual red wingtip stripes echoed onto the stationery corner */
+.paper-stripes {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  width: 24px;
+  height: 10px;
+  background: linear-gradient(
+    90deg,
+    #d62d20 0 36%,
+    transparent 36% 64%,
+    #d62d20 64% 100%
+  );
+  transform: skewX(-18deg);
+  opacity: 0.92;
+}
+
+.intro-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.intro-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #b54524;
+  margin-bottom: 2px;
+}
+
+.intro-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.icon-close {
+  appearance: none;
+  border: none;
+  background: rgba(30, 42, 31, 0.08);
+  color: var(--ink);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-close:hover {
+  background: rgba(30, 42, 31, 0.16);
+}
+
+.intro-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.field-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.char-count {
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(30, 42, 31, 0.55);
+}
+
+.field-label input,
+.field-label textarea {
+  width: 100%;
+  border: 1px solid rgba(30, 42, 31, 0.16);
+  border-radius: 10px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #1f2b3a;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  line-height: 1.38;
+  resize: none;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.field-label input:focus,
+.field-label textarea:focus {
+  border-color: var(--accent-sky);
+  box-shadow: 0 0 0 3px rgba(22, 146, 224, 0.18);
+}
+
+.receive-copy {
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(30, 42, 31, 0.84);
+  margin-bottom: 12px;
+}
+
+.intro-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-ghost {
+  appearance: none;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 13px;
+  cursor: pointer;
+  transition: transform 120ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.btn-primary {
+  margin-left: auto;
+  border: none;
+  background: linear-gradient(135deg, #df3628, #c42419);
+  color: #fffdf8;
+  box-shadow: 0 4px 12px rgba(196, 36, 25, 0.28);
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(196, 36, 25, 0.36);
+}
+
+.btn-secondary {
+  border: 1px solid rgba(30, 42, 31, 0.18);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink);
+}
+
+.btn-secondary:hover {
+  background: #ffffff;
+}
+
+.btn-ghost {
+  border: none;
+  background: transparent;
+  color: rgba(30, 42, 31, 0.72);
+  padding: 8px 9px;
+}
+
+.btn-ghost:hover {
+  background: rgba(30, 42, 31, 0.08);
+  color: var(--ink);
+}
+
+.share-feedback {
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #216e32;
+}
+
 .hud-bottom-bar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: flex-end;
+  gap: 10px;
+}
+
+.delivery-banner {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2c2008;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 241, 186, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 18px rgba(17, 45, 58, 0.18);
 }
 
 .controls-hint {
+  margin-left: auto;
   font-size: 11px;
   font-weight: 600;
   color: rgba(255, 254, 249, 0.92);
@@ -197,6 +426,132 @@ body,
   background: rgba(18, 34, 24, 0.34);
   backdrop-filter: blur(6px);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* === Unfolded Cotton-Rag Paper Letter Reveal Modal === */
+.letter-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(16, 40, 56, 0.42);
+  backdrop-filter: blur(6px);
+  perspective: 900px;
+}
+
+.letter-sheet {
+  position: relative;
+  width: min(490px, 100%);
+  padding: 32px 30px 26px;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.7), transparent 55%),
+    linear-gradient(135deg, #fdfaf1 0%, #f7f1e3 52%, #f1e9d7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 24px 64px rgba(12, 34, 48, 0.36),
+    inset 0 0 0 1px rgba(145, 130, 104, 0.16);
+  color: #243248;
+  overflow: hidden;
+  animation: unfoldPaper 380ms cubic-bezier(0.2, 0.88, 0.25, 1) both;
+}
+
+@keyframes unfoldPaper {
+  from {
+    opacity: 0;
+    transform: rotateX(-22deg) scale(0.9, 0.78);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0deg) scale(1, 1);
+  }
+}
+
+.letter-stripes {
+  right: 28px;
+  width: 34px;
+  height: 16px;
+}
+
+/* Subtle realistic origami fold crease lines across the unfolded sheet */
+.paper-crease-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: linear-gradient(90deg, rgba(110, 132, 166, 0.18), rgba(255, 255, 255, 0.55));
+  pointer-events: none;
+}
+
+.paper-crease-d1,
+.paper-crease-d2 {
+  position: absolute;
+  top: 0;
+  width: 140%;
+  height: 1px;
+  background: rgba(110, 132, 166, 0.13);
+  pointer-events: none;
+}
+
+.paper-crease-d1 {
+  left: -20%;
+  transform-origin: center top;
+  transform: translateY(84px) rotate(24deg);
+}
+
+.paper-crease-d2 {
+  left: -20%;
+  transform-origin: center top;
+  transform: translateY(84px) rotate(-24deg);
+}
+
+.letter-stamp {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #b54524;
+  margin-bottom: 14px;
+}
+
+.letter-greeting {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1f2e46;
+  margin-bottom: 12px;
+}
+
+.letter-body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+  line-height: 1.65;
+  color: #273752;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 64px;
+  margin-bottom: 18px;
+}
+
+.letter-signature {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 15px;
+  font-weight: 700;
+  color: #3a4f70;
+  text-align: right;
+  margin-bottom: 22px;
+}
+
+.letter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 #touch-controls {
@@ -280,6 +635,60 @@ body,
 }
 .intro-skip:hover { background: white; }
 
+.intro-note-toggle {
+  position: fixed;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 1001;
+  background: var(--parchment);
+  color: var(--ink);
+  font: 700 14px system-ui;
+  border: 1px solid var(--parchment-border);
+  border-radius: 30px;
+  padding: 12px 20px;
+  box-shadow: 0 4px 16px rgba(42, 24, 12, 0.22);
+  cursor: pointer;
+}
+.intro-note-toggle:hover { background: #ffffff; }
+
+.intro-note-panel {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left));
+  top: calc(max(16px, env(safe-area-inset-top)) + 78px);
+  z-index: 1002;
+  width: min(296px, calc(100vw - 32px));
+  padding: 15px 16px 13px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(255, 252, 244, 0.96), rgba(246, 240, 224, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 14px 36px rgba(46, 26, 12, 0.26);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.intro-note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.intro-note-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.intro-note-tip {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(30, 42, 31, 0.64);
+}
+
 .fold-label {
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
@@ -335,6 +744,12 @@ body,
   0% { left: 0; }
   85%, 100% { left: 100%; }
 }
-@media (max-width: 600px) {
+@media (max-width: 680px) {
   .fold-label { left: 50%; transform: translateX(-50%); text-align: center; }
+  .intro-note-panel {
+    top: auto;
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 58px);
+    left: 16px;
+    width: calc(100vw - 32px);
+  }
 }

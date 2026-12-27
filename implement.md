@@ -76,18 +76,24 @@ All available local Three.js specialist skills from the shared library are mappe
   - Assemble ordered `EffectComposer` (HDR `RenderPass` → subtle `UnrealBloomPass` → subtle warm sunlight grading/vignette → `OutputPass`) with one-click No-Post baseline toggle.
   - Add clean, minimal pastoral HUD (airspeed, altitude, camera/mode pills, subtle control hint) that auto-hides for clean reference captures, plus `lil-gui` graphics debug drawer (`G` key).
   - Run `npm run build` + `npm run inspect:canvas` against `artifacts/evidence.json`, visually inspect every screenshot against `paper-plane-concept.png`, iterate on visual polish, and record the 10-category scorecard in `artifacts/final-evidence.md`.
+- **Stage 1I — Folded Paper Message, Bedroom Intro Composer & Shareable Link** *(Core Game Hook)*
+  - **Live Desk Writing in the Folding Intro**: During the 3D bedroom folding intro (`Intro.ts` / `FoldingSheet.ts`), provide a non-blocking stationery **Write a Message** panel (`To`, `Message`, `From`) alongside the flat paper sheet before Step 1. As the player types, their handwritten fountain-pen ink renders live onto the 3D `FoldingSheet` mesh with UV coordinates preserved across every clipped crease, so they watch their own note crease, fold inward, and fly out the bedroom window into the valley (while also imprinting faint ink onto the playable `PaperPlane` wing texture).
+  - **Zero-Backend Shareable URL**: Encode the folded message cleanly into a URL-safe hash payload (`#note=...`) with one-click **Copy Share Link** right inside the intro (and anytime in the valley via **Write Note**) so anyone can send their folded paper plane game link to a friend with zero backend required.
+  - **Recipient Play-to-Open Flow**: When a recipient opens a shared link, the game welcomes them directly in the sunlit valley with their arriving paper plane (keeping the message secret until opened) and activates a glowing golden **Delivery Beacon** above the twin-arch stone bridge. Flying the plane through the delivery beacon (or clicking **Open Plane**) triggers an **Unfold Paper Letter** reveal showing the creased cotton-rag sheet, signature dual crimson stripes, and the handwritten message, plus a **Fold a Reply** action to write back and generate a reply link.
 
 ---
 
-### Iteration 2 — Core Flight Loop, Aerodynamics & Thermal Updrafts
+### Iteration 2 — Core Flight Loop, Aerodynamics, Animated 3D Unfold & Thermal Updrafts
 - Refine glider flight model: lift/drag polar curve, energy conservation (dive for speed, pull up to trade speed for altitude), wing-tip stall feel, crosswind gusts near the hillside windmill.
+- Upgrade the letter reveal with a real-time **3D vertex-animated paper plane unfolding transition** directly in the Three.js scene (unfolding the double-bottom-fold keel and wings flat toward the camera using `3d-paper-material` wicking ink & backlit paper translucency).
+- Add selectable **paper stock & ink themes** (Cotton Rag, Warm Washi, Kraft; Fountain Ink, Crimson, Forest Green) persisted inside the shared `#note=` link payload.
 - Add visible rising **warm thermal updraft columns** (swirling golden leaf/pollen ribbons) over sunlit wheat fields and hills that lift the paper plane when circled.
 - Add ground-effect boost when skimming low over the river or under the twin stone bridge arches.
 
-### Iteration 3 — Course Objectives, Landmarks, Rings & Progression
-- Design a handcrafted **Countryside Glide Route** weaving from the village launch ridge → under the stone arch bridge → low skim over the wheat field → thermal climb around the windmill sails → high loop over the church bell tower.
+### Iteration 3 — Course Objectives, Delivery Destinations, Rings & Progression
+- Design a handcrafted **Countryside Delivery Route** weaving from the village launch ridge → under the stone arch bridge → low skim over the wheat field → thermal climb around the windmill sails → delivery landing at the **Village Cottage Mailbox** or **Windmill Overlook** to open the folded message.
 - Add authored floating **origami wind rings / golden pinwheels** with distance visibility, pass-through chime + burst VFX, combo chain multiplier, and breeze-boost impulse.
-- Add **Free Flight** vs **Glide Challenge (Timed / Score Run)** modes with instant restart (`R`).
+- Add **Send a Note (Delivery)**, **Free Flight**, and **Glide Challenge (Timed / Score Run)** modes with instant restart (`R`).
 
 ### Iteration 4 — Procedural Audio, Tactile Feel & Polish
 - Web Audio procedural soundscape (`threejs-audio-generator` / Web Audio synth): velocity-mapped paper-wind rush, gentle crisp paper flutter on sharp banks, warm river babble proximity ambience, distant windmill creak, church bells chime, sheep bleats, and ring-collect chimes.
