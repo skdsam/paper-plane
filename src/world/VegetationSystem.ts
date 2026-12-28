@@ -893,7 +893,7 @@ export class VegetationSystem {
       return g;
     };
 
-    // 1. Delicate curving sunlit wooden bough entering ONLY the top-left corner, anchored into a real oak trunk!
+    // 1. Delicate curving sunlit wooden bough entering ONLY the top-left corner, anchored into a real oak tree!
     const anchorTrunkBaseY = sampleTerrainHeight(-4.95, 24.45) - 0.35;
     const trunkCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-4.95, anchorTrunkBaseY, 24.45),
@@ -902,6 +902,13 @@ export class VegetationSystem {
     ]);
     const anchorTrunkGeo = trackTemp(new THREE.TubeGeometry(trunkCurve, 8, 0.22, 6, false));
     staging.add(new THREE.Mesh(anchorTrunkGeo, materials.treeBark));
+
+    // Full sunlit oak crown crowning the anchor trunk (sits cleanly left of reference camera, frames Start House yard on return!)
+    const yardOakGeo = this.createFacetedTreeCanopyGeometry(73);
+    const yardOakCrown = new THREE.Mesh(yardOakGeo, materials.foliageCanopy);
+    yardOakCrown.position.set(-5.0, anchorTrunkBaseY + 3.4, 24.55);
+    yardOakCrown.scale.set(0.92, 0.96, 0.92);
+    staging.add(yardOakCrown);
 
     const branchCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-4.1, 10.95, 24.0),

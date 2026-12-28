@@ -368,7 +368,7 @@ export function createTerracottaRoofTextures(repeatX = 4, repeatY = 3, seed = 30
   const cols = 12;
   const rowH = size / rows;
   const colW = size / cols;
-  const base = new THREE.Color('#df7438');
+  const base = new THREE.Color('#ee7f3e');
 
   for (let r = 0; r < rows; r += 1) {
     const shift = (r % 2) * (colW * 0.5);
