@@ -43,7 +43,7 @@ body,
   padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   transition: opacity 220ms ease;
-  z-index: 10;
+  z-index: 20;
 }
 
 #hud-overlay.hud-hidden {
@@ -563,6 +563,18 @@ body,
   align-items: flex-end;
   pointer-events: none;
   z-index: 12;
+  transition: opacity 160ms ease;
+}
+
+.ui-modal-open #touch-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ui-modal-open #touch-stick,
+.ui-modal-open #dash-button {
+  pointer-events: none;
 }
 
 #touch-stick {

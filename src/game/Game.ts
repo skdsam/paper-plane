@@ -190,11 +190,11 @@ export class Game {
       this.materials.paintPaperMessage(this.currentNote);
     }
     this.syncDeliveryBeaconTarget();
+    this.debugTools = new DebugTools(this.tuning, () => this.applyTuning());
+
     if (this.activeLeg === 'return') {
       this.prepareLegStaging('return');
     }
-
-    this.debugTools = new DebugTools(this.tuning, () => this.applyTuning());
 
     this.input.setActions({
       onToggleCameraMode: () => this.cycleCameraMode(),
@@ -314,6 +314,7 @@ export class Game {
     }
     this.pipeline.setCornerDofEnabled(leg === 'outbound');
     this.debugTools.refreshDisplay();
+    this.publishDiagnostics();
   }
 
   private handleNoteChanged(note: PaperNote, fromIntro: boolean): void {
@@ -350,6 +351,7 @@ export class Game {
       this.cameraRig.snapToChase(this.plane);
       this.pipeline.setCornerDofEnabled(false);
       this.debugTools.refreshDisplay();
+      this.publishDiagnostics();
     }
   }
 

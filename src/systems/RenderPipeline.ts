@@ -88,7 +88,7 @@ const PastoralGradeShader = {
       float vig = mix(1.0, smoothstep(0.90, 0.36, dist), uVignette);
       col *= vig;
 
-      gl_FragColor = vec4(col, texel.a);
+      gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(64.0)), 1.0);
     }
   `,
 };

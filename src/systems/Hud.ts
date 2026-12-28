@@ -254,6 +254,7 @@ export class Hud {
   setIntroVisible(visible: boolean): void {
     this.introVisible = visible;
     this.introCard.classList.toggle('is-collapsed', !visible);
+    this.syncTouchControlsVisibility();
   }
 
   showUnfoldedLetter(note: PaperNote, deliveredAtWindow = false): void {
@@ -293,10 +294,17 @@ export class Hud {
       ? 'Write New Note'
       : 'Write Reply & Fly Back';
     this.letterModal.classList.remove('is-hidden');
+    this.syncTouchControlsVisibility();
   }
 
   hideUnfoldedLetter(): void {
     this.letterModal.classList.add('is-hidden');
+    this.syncTouchControlsVisibility();
+  }
+
+  private syncTouchControlsVisibility(): void {
+    const modalOpen = this.introVisible || this.isLetterOpen();
+    document.body.classList.toggle('ui-modal-open', modalOpen);
   }
 
   isLetterOpen(): boolean {

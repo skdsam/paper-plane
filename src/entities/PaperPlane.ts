@@ -153,8 +153,8 @@ export class PaperPlane {
           float profile = clamp(f1 + f2 + mist, 0.0, 1.0);
 
           float headFade = smoothstep(0.0, 0.05, vUv.y);
-          float tailFade = pow(1.0 - vUv.y, 1.35);
-          float alpha = profile * headFade * tailFade * uOpacity;
+          float tailFade = pow(max(1.0 - vUv.y, 0.0), 1.35);
+          float alpha = clamp(profile * headFade * tailFade * uOpacity, 0.0, 1.0);
           gl_FragColor = vec4(uColor, alpha);
         }
       `,

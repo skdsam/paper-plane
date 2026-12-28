@@ -170,6 +170,7 @@ test('sender writes live note in folding intro, shares link, and recipient flies
     await recipientPage.waitForTimeout(700);
     await recipientPage.screenshot({ path: path.join(outDir, '04-flying-back-to-start.png') });
   }
+  await recipientPage.close();
 
   // Verify opening the copied return link in a fresh tab greets Sam with the Lake House return leg!
   const returnPage = await context.newPage();
@@ -188,8 +189,12 @@ test('sender writes live note in folding intro, shares link, and recipient flies
   );
   expect(returnStagedZ).toBeLessThan(-120);
 
+  if (!mobile) {
+    await returnPage.waitForTimeout(160);
+    await returnPage.screenshot({ path: path.join(outDir, '05-return-link-arrival.png') });
+  }
+
   await returnPage.close();
-  await recipientPage.close();
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
