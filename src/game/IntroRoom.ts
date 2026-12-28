@@ -1,3 +1,4 @@
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import * as T from 'three';
 
 const V = T.Vector3;
@@ -65,30 +66,109 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
   }
   const head = new T.Group();
   scene.add(head);
-  part(scene,soft,gold,0,.54,2.6,1.04,1.33,.64);
-  part(scene,soft,skin,0,1.67,2.51,.36,.51,.36);
-  part(head,soft,skin,0,0,0,.83,.91,.79);
-  part(head,soft,skin,0,-.14,-.78,.121,.095,.13);
-  part(head,ball,hair,0,.4,.15,.98,.87,.94);
-  const eyes:T.Mesh[] = [];
-  for (const s of [-1,1]) {
-    part(head,soft,skin,s*.81,-.06,.01,.17,.24,.15);
-    eyes.push(part(head,soft,0x311917,s*.32,.02,-.735,.09,.129,.065));
-    part(head,soft,0xffffff,s*.345,.073,-.79,.027,.028,.016);
-    part(head,soft,hair,s*.32,.245,-.72,.152,.035,.038).rotation.z=s*.13;
-    for(let i=0;i<4;i++)
-      part(head,soft,0xb55f42,s*(.36+i*.052),-.17+.032*Math.sin(i*4),-.693+i*.034,.016,.016,.016);
+  const cloth = new T.IcosahedronGeometry(1,2);
+  part(scene,cloth,gold,0,.59,2.53,1.1,1.3,.67).rotation.x=-.22;
+  part(scene,soft,skin,0,1.69,2.29,.36,.53,.36).rotation.x=-.4;
+  part(scene,new T.TorusGeometry(.41,.064,7,32),0xd5830c,0,1.71,2.29,1,1,1).rotation.x=1.14;
+
+  // Taper the jaw and carry the chin forward. Features follow the same surface.
+  const width = (y:number)=>.83+.32*Math.min(0,y+.13);
+  const front = (x:number,y:number)=>.19*Math.min(0,y)-.79*Math.sqrt(
+    Math.max(0,1-(x/width(y))**2-(y/.91)**2));
+  const face = new T.SphereGeometry(1,48,36);
+  const pos = face.attributes.position;
+  const colors:number[]=[];
+  for(let i=0;i<pos.count;i++){
+    const y=pos.getY(i)*.91, x=pos.getX(i)*width(y);
+    pos.setXYZ(i,x,y,pos.getZ(i)*.79+.19*Math.min(0,y));
+    const blush=Math.exp(-((Math.abs(x)-.43)**2+(y+.2)**2)/.046);
+    colors.push(...new T.Color(skin).lerp(new T.Color(0xe3694c),blush*.77).toArray());
   }
-  for(let i=0;i<9;i++) {
-    const a = (i-4)*.33;
-    part(head,ball,i%3===1?0x69311d:hair,.78*Math.sin(a),.72+.11*Math.sin(i*2),
-      -.59*Math.cos(a),.32,.47,.34).rotation.z=.5;
+  face.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  face.computeVertexNormals();
+  const cheeks=part(head,face,0xffffff,0,0,0,1,1,1);
+  cheeks.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});
+  part(head,ball,0xea8959,0,-.164,-.8,.117,.089,.112);
+  const eyes:T.Group[]=[];
+  for(const s of [-1,1]){
+    part(head,cloth,skin,s*.795,-.074,0,.181,.238,.146);
+    part(head,soft,0xc86544,s*.85,-.077,-.103,.095,.146,.052);
+    const eye=new T.Group();
+    head.add(eye);
+    eye.position.set(s*.318,.014,front(.318,.014));
+    eye.rotation.y=-s*.37;
+    eyes.push(eye);
+    part(eye,soft,0x482018,0,.024,0,.193,.134,.062);
+    part(eye,soft,0xfff3df,0,.001,-.009,.184,.128,.069);
+    part(eye,soft,0x713419,-s*.034,-.022,-.065,.094,.103,.036);
+    part(eye,soft,0x210f0c,-s*.034,-.031,-.088,.069,.079,.021);
+    part(eye,soft,0xffffff,-s*.034-.027,.009,-.108,.022,.022,.009);
+    const brow=[.15,.32,.48,.54].map((x,i)=>{
+      const y=[.212,.267,.261,.232][i];
+      return new V(s*x,y,front(x,y)-.019);
+    });
+    part(head,new T.TubeGeometry(new T.CatmullRomCurve3(brow),10,.033,6),hair,0,0,0,1,1,1);
+    for(let i=0;i<18;i++){
+      const x=s*(.21+.36*((i*7)%19)/19),y=-.145-.119*(.5+.5*Math.sin(i*9+s));
+      const r=.006+.008*(.5+.5*Math.sin(i*5));
+      part(head,soft,0xad5335,x,y,front(x,y)-.002,r,r,r).castShadow=false;
+    }
   }
-  const smile = new T.TubeGeometry(new T.CatmullRomCurve3([
-    new V(-.17,-.34,-.714),new V(0,-.392,-.72),new V(.17,-.34,-.714)]),12,.021,6);
-  part(head,smile,0x753521,0,0,0,1,1,1);
+  // Curved bands for the smile, teeth and lower lip.
+  function smile(color:number,span:number,top:number,bottom:number,offset:number){
+    const vertices:number[]=[], indices:number[]=[];
+    for(let i=0;i<=20;i++){
+      const u=i/10-1,x=u*span;
+      for(const depth of [top,bottom]){
+        const y=-.327-depth*(1-u*u);
+        vertices.push(x,y,front(x,y)-offset);
+      }
+      const j=i*2;
+      if(i) indices.push(j-2,j,j-1,j-1,j,j+1);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    part(head,geo,color,0,0,0,1,1,1).castShadow=false;
+  }
+  smile(0x451315,.234,.031,.145,.01);
+  smile(0xffefdb,.2,.044,.087,.016);
+  smile(0xd75d49,.13,.118,.14,.017);
+
+  // Each lock has a broad root, a raised ridge and a swept tip.
+  part(head,cloth,0x391913,0,.42,.16,.957,.84,.94);
+  function lock(root:T.Vector3,tip:T.Vector3,out:T.Vector3,w:number,c:number){
+    const axis=tip.clone().sub(root);
+    const side=new V().crossVectors(axis,out).normalize().multiplyScalar(w);
+    const mid=root.clone().lerp(tip,.46);
+    const points=[tip,root,mid.clone().addScaledVector(out,w*.86),
+      mid.clone().addScaledVector(out,-w*.76)];
+    for(const s of [-1,1]){
+      points.push(mid.clone().addScaledVector(side,s),root.clone().addScaledVector(side,s*.58));
+    }
+    part(head,new ConvexGeometry(points),c,0,0,0,1,1,1);
+  }
+  const chestnut=[0x522416,0x69301b,0x431d15,0x592518];
+  for(let row=0;row<2;row++){
+    for(let i=0;i<15;i++){
+      const a=(i+row*.48)*Math.PI*2/15;
+      const out=new V(Math.sin(a),0,-Math.cos(a));
+      const root=out.clone().multiplyScalar(.58).setY(.76+row*.32);
+      const tip=out.clone().multiplyScalar(.93+row*.17+.08*Math.sin(i*7))
+        .setY(.08+row*.42+.19*Math.cos(a)+.11*Math.sin(i*4));
+      tip.x+=.28*Math.cos(a);
+      tip.z+=.28*Math.sin(a);
+      lock(root,tip,out,.267+row*.04,chestnut[(i+row)%4]);
+    }
+  }
+  for(const [x,y,tx,ty,w,c] of [
+    [-.43,.91,.018,.173,.256,0],[-.06,.91,.54,.314,.246,1],
+    [.37,.92,.74,.121,.2,2],[-.64,.87,-.37,.258,.19,1],
+    [-.31,1.1,.45,.581,.27,3],[.19,1.15,.88,.66,.22,0]
+  ]) lock(new V(x,y,-.56),new V(tx,ty,-.93+tx*tx*.49),new V(0,0,-1),w,chestnut[c]);
   const arms = [-1,1].map(s=>{
-    const sleeve = part(scene,ball,gold,0,0,0,.36,1,.36);
+    const sleeve = part(scene,cloth,gold,0,0,0,.36,1,.36);
     const forearm = part(scene,soft,skin,0,0,0,.19,1,.19);
     const hand = new T.Group();
     scene.add(hand);
@@ -105,9 +185,9 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
   }
   return (t:number,hands:T.Vector3[])=>{
     const look = smooth(t,12.9,14.4);
-    head.position.set(.09*Math.sin(2*t),2.44+.05*Math.sin(t*3),2.21+.27*look);
-    head.rotation.set(-.44+.5*look,.13*Math.sin(t*2),.06*Math.cos(t));
-    for(const eye of eyes) eye.scale.y = .129*Math.max(.08,Math.min(1,Math.abs(Math.sin(t)) * 12));
+    head.position.set(.09*Math.sin(2*t),2.31+.05*Math.sin(t*3)+.13*look,1.93+.55*look);
+    head.rotation.set(-.34+.4*look,.23*(1-look)+.09*Math.sin(t*2),-.14*(1-look)+.055*Math.cos(t));
+    for(const eye of eyes) eye.scale.y = Math.max(.06,Math.min(1,Math.abs(Math.sin(t+.7))*12));
     arms.forEach(({sleeve,forearm,hand,s},i)=>{
       hand.position.copy(hands[i]);
       hand.rotation.y = .23*s;

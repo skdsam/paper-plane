@@ -545,11 +545,23 @@ body,
   font-weight: 700;
   color: #3a4f70;
   text-align: right;
-  margin-bottom: 22px;
+  margin-bottom: 14px;
+}
+
+.letter-delivery-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(30, 42, 31, 0.72);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(155, 140, 114, 0.22);
+  margin-bottom: 14px;
 }
 
 .letter-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -701,6 +713,52 @@ body,
   color: rgba(30, 42, 31, 0.64);
 }
 
+.intro-read-panel {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  top: max(18px, env(safe-area-inset-top));
+  z-index: 1002;
+  width: min(336px, calc(100vw - 36px));
+  padding: 20px 20px 16px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(255, 252, 244, 0.96), rgba(246, 240, 224, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 18px 42px rgba(42, 24, 12, 0.28);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  color: var(--ink);
+  animation: unfoldPaper 360ms cubic-bezier(0.2, 0.88, 0.25, 1) both;
+}
+
+.unfold-greeting {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 21px;
+  font-weight: 700;
+  color: #1f2e46;
+  margin: 6px 0 8px;
+}
+
+.unfold-body {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #273752;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 10px;
+}
+
+.unfold-signature {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-size: 14px;
+  font-weight: 700;
+  color: #3a4f70;
+  text-align: right;
+  margin-bottom: 12px;
+}
+
 .fold-label {
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
@@ -758,7 +816,8 @@ body,
 }
 @media (max-width: 680px) {
   .fold-label { left: 50%; transform: translateX(-50%); text-align: center; }
-  .intro-note-panel {
+  .intro-note-panel,
+  .intro-read-panel {
     top: auto;
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 58px);
     left: 16px;

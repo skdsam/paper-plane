@@ -1,4 +1,4 @@
-import { playIntro } from './Intro';
+import { playIntro, type LaunchFraming } from './Intro';
 import * as THREE from 'three';
 import { createMaterialLibrary, type SharedMaterialKit } from '../assets/MaterialLibrary';
 import { InputController } from '../core/InputController';
@@ -40,6 +40,8 @@ const VALID_TEST_STATES = new Set([
   'unfold-letter',
   'lake-house-overview',
   'return-start-overview',
+  'deliver-lake-window',
+  'deliver-start-window',
 ]);
 
 const OUTWARD_PLUS_Z = new THREE.Vector3(0, 0, 1);
@@ -47,9 +49,10 @@ const OUTWARD_MINUS_Z = new THREE.Vector3(0, 0, -1);
 
 /**
  * Main orchestrator for the Paper Plane Countryside prototype.
- * Integrates every visual system, 3D folding bedroom intro, live paper message sharing,
- * Lake House & Start House two-way open-window delivery loop, flight physics,
- * ordered post-processing pipeline, deterministic test hooks, and live renderer diagnostics.
+ * Integrates the full two-way pen-pal loop:
+ *   Write on 3D desk paper -> Fold -> Throw out Start House window -> Fly into Lake House window (Delivered!)
+ *   -> Share link opens with 3D Reverse-Unfold Cutscene -> Read -> Fresh Paper Reply -> Fold -> Throw out Lake House window
+ *   -> Fly back into Start House window (Reply Delivered!) -> Full infinite loop!
  */
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -96,7 +99,7 @@ export class Game {
   private cleanHud = false;
   private activeLeg: FlightLeg = 'outbound';
   private currentNote: PaperNote = { to: '', body: '', from: '', leg: 'outbound' };
-  private incomingSharedLink = false;
+  private incomingSharedNote: PaperNote | null = null;
   private noteDelivered = false;
   private intro?: ReturnType<typeof playIntro>;
 
@@ -164,12 +167,12 @@ export class Game {
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
     this.pipeline.setBloomStrength(this.tuning.bloomStrength);
 
-    // 9. Minimal pastoral HUD, paper message composer, unfolded letter modal & graphics debug inspector
+    // 9. Minimal pastoral HUD, paper message composer, window delivery modal & graphics debug inspector
     const incoming = readNoteFromUrl();
     if (incoming) {
       this.currentNote = incoming;
+      this.incomingSharedNote = incoming;
       this.activeLeg = incoming.leg ?? 'outbound';
-      this.incomingSharedLink = true;
       this.noteDelivered = false;
     }
 
@@ -180,15 +183,17 @@ export class Game {
       onToggleDebug: () => this.debugTools.toggle(),
       onNoteChanged: (note) => this.handleNoteChanged(note, false),
       onPrepareLeg: (leg) => this.prepareLegStaging(leg),
+      onPlayUnfoldCutscene: (note) => this.launchUnfoldCutscene(note),
       onOpenLetter: () => this.openUnfoldedLetter(false),
       onCloseLetter: () => {
-        // Resumes flight smoothly when letter modal closes
+        // Resumes flight smoothly when modal closes
       },
     });
-    this.hud.loadNote(this.currentNote, this.incomingSharedLink);
+    this.hud.loadNote(this.currentNote, Boolean(this.incomingSharedNote));
     if (hasNoteContent(this.currentNote)) {
       this.materials.paintPaperMessage(this.currentNote);
     }
+
     this.syncDeliveryBeaconTarget();
     this.debugTools = new DebugTools(this.tuning, () => this.applyTuning());
 
@@ -223,25 +228,77 @@ export class Game {
     );
   }
 
+  private getLaunchFramingForLeg(leg: FlightLeg): LaunchFraming {
+    if (leg === 'return') {
+      const launch = this.deliveryHouses.lakeLaunchPosition.clone();
+      return {
+        planeStart: launch,
+        cameraStart: new THREE.Vector3(launch.x, launch.y + 1.45, launch.z - 4.4),
+        cameraLookAt: new THREE.Vector3(0.5, 4.2, -55.0),
+        planeYaw: Math.PI,
+        planePitch: -0.04,
+        planeRoll: 0,
+      };
+    }
+    return {
+      planeStart: LANDMARK_COORDS.planeStart.clone(),
+      cameraStart: LANDMARK_COORDS.cameraStart.clone(),
+      cameraLookAt: LANDMARK_COORDS.cameraLookAt.clone(),
+      planeYaw: 0.055,
+      planePitch: -0.055,
+      planeRoll: 0.14,
+    };
+  }
+
   start(): void {
-    // Recipients opening a shared #note=... link arrive directly at the appropriate house window ready to glide!
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || this.incomingSharedLink) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.deliveryHouses.setStartHouseVisible(true);
-      if (this.incomingSharedLink) {
-        this.hud.setIntroVisible(true);
+      this.deliveryHouses.setLakeHouseVisible(true);
+      if (this.incomingSharedNote) {
+        this.hud.showUnfoldedLetter(this.incomingSharedNote, false);
       }
       this.loop.start();
       return;
     }
-    // Hide the permanent Start House facade while Intro.ts animates its temporary interior bedroom room at the same coordinates
-    this.deliveryHouses.setStartHouseVisible(false);
+
+    // Both normal starts (write & fold) AND shared links (3D reverse-unfold cutscene -> fresh-paper reply -> fold & throw!)
+    // run cleanly through the 3D bedroom studio!
+    this.startBedroomSequence(this.incomingSharedNote);
+  }
+
+  private startBedroomSequence(incomingToUnfold: PaperNote | null): void {
+    this.intro?.cleanup();
+    this.loop.stop();
+    this.hud.hideUnfoldedLetter();
+    this.hud.setIntroVisible(false);
+
+    // Hide exterior Start House only when throwing out the Start House window (outbound);
+    // hide Lake House only when throwing out the Lake House window (return).
+    this.deliveryHouses.setStartHouseVisible(true);
+    this.deliveryHouses.setLakeHouseVisible(true);
+
     this.intro = playIntro({
       renderer: this.renderer,
       world: this.scene,
       camera: this.camera,
       plane: this.plane,
-      initialNote: this.currentNote,
+      launchLeg: this.activeLeg,
+      launchFraming: this.getLaunchFramingForLeg(this.activeLeg),
+      incomingNote: incomingToUnfold,
+      initialNote: incomingToUnfold ? null : this.currentNote,
       onNoteChanged: (note) => this.handleNoteChanged(note, true),
+      onStartReply: (replySeed, nextLeg) => {
+        this.currentNote = sanitizeNote(replySeed);
+        this.prepareLegStaging(nextLeg);
+        this.hud.loadNote(this.currentNote, false);
+        this.materials.paintPaperMessage(null);
+        return this.getLaunchFramingForLeg(nextLeg);
+      },
+      onBeginOutdoorThrow: (leg) => {
+        // Prevent Z-fighting between the interior bedroom throw room and the exterior house facade
+        this.deliveryHouses.setStartHouseVisible(leg !== 'outbound');
+        this.deliveryHouses.setLakeHouseVisible(leg !== 'return');
+      },
       resize: () => this.syncViewportSize(),
       renderWorld: (elapsed, bloom) => {
         this.pipeline.setBloomStrength(this.tuning.bloomStrength * bloom);
@@ -251,12 +308,21 @@ export class Game {
       },
       done: () => {
         this.deliveryHouses.setStartHouseVisible(true);
+        this.deliveryHouses.setLakeHouseVisible(true);
         this.pipeline.setBloomStrength(this.tuning.bloomStrength);
         this.cameraRig.snapToReference();
         this.intro = undefined;
         this.loop.start();
       },
     });
+  }
+
+  private launchUnfoldCutscene(note: PaperNote): void {
+    const clean = sanitizeNote(note);
+    this.currentNote = clean;
+    this.activeLeg = clean.leg ?? 'outbound';
+    this.materials.paintPaperMessage(hasNoteContent(clean) ? clean : null);
+    this.startBedroomSequence(clean);
   }
 
   private syncDeliveryBeaconTarget(): void {
@@ -297,14 +363,12 @@ export class Game {
     this.syncDeliveryBeaconTarget();
 
     if (leg === 'return') {
-      const launch = this.deliveryHouses.lakeLaunchPosition;
-      this.plane.spawnFromWindow(launch, Math.PI, -0.04);
-      const camPos = new THREE.Vector3(launch.x, launch.y + 1.45, launch.z - 4.4);
-      const camLook = new THREE.Vector3(0.5, 4.2, -55.0);
-      this.cameraRig.setIdleView(camPos, camLook);
+      const framing = this.getLaunchFramingForLeg('return');
+      this.plane.spawnFromWindow(framing.planeStart, framing.planeYaw, framing.planePitch);
+      this.cameraRig.setIdleView(framing.cameraStart, framing.cameraLookAt);
       this.cameraRig.setMode('reference', this.plane);
       this.cameraRig.snapToReference();
-      this.lighting.updateShadowFocus(new THREE.Vector3(launch.x, 4, launch.z + 24));
+      this.lighting.updateShadowFocus(new THREE.Vector3(framing.planeStart.x, 4, framing.planeStart.z + 24));
     } else {
       this.plane.resetToReferencePose();
       this.cameraRig.resetIdleViewToReference();
@@ -510,6 +574,7 @@ export class Game {
 
         this.intro?.finish();
         this.deliveryHouses.setStartHouseVisible(true);
+        this.deliveryHouses.setLakeHouseVisible(true);
         // Reset shared visual knobs first so states never bleed into one another
         this.tuning.debugView = 'final';
         this.tuning.postProcessing = true;
@@ -520,10 +585,7 @@ export class Game {
         this.river.setPostEnabled(true);
         this.vegetation.setPostEnabled(true);
         this.cleanHud = false;
-        this.activeLeg = 'outbound';
         this.noteDelivered = false;
-        this.cameraRig.resetIdleViewToReference();
-        this.syncDeliveryBeaconTarget();
         this.deliveryBeacon.setActive(false);
         this.hud.setCleanMode(false);
         this.hud.hideUnfoldedLetter();
@@ -531,6 +593,9 @@ export class Game {
         this.elapsed = 1.6;
 
         if (name === 'reference-shot' || name === 'no-post') {
+          this.activeLeg = 'outbound';
+          this.cameraRig.resetIdleViewToReference();
+          this.syncDeliveryBeaconTarget();
           this.flying = false;
           this.cleanHud = true;
           this.hud.setCleanMode(true);
@@ -547,6 +612,9 @@ export class Game {
           this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
           this.windmill.stabilizeVisuals();
         } else if (name === 'active-play') {
+          this.activeLeg = 'outbound';
+          this.cameraRig.resetIdleViewToReference();
+          this.syncDeliveryBeaconTarget();
           this.flying = true;
           this.cleanHud = false;
           this.hud.setCleanMode(false);
@@ -571,6 +639,7 @@ export class Game {
           this.cameraRig.snapToChase(this.plane);
           this.lighting.updateShadowFocus(new THREE.Vector3(this.plane.position.x, 4, this.plane.position.z - 22));
         } else if (name === 'windmill-overview') {
+          this.activeLeg = 'outbound';
           this.flying = false;
           this.cleanHud = true;
           this.hud.setCleanMode(true);
@@ -613,7 +682,32 @@ export class Game {
             44,
           );
           this.lighting.updateShadowFocus(new THREE.Vector3(win.x, 4, win.z));
+        } else if (name === 'deliver-lake-window') {
+          // Place plane approaching straight into the Lake House open window so the next flight ticks trigger delivery!
+          this.activeLeg = 'outbound';
+          this.syncDeliveryBeaconTarget();
+          this.deliveryBeacon.setActive(true);
+          const win = this.deliveryHouses.lakeWindowTarget;
+          this.plane.spawnFromWindow(new THREE.Vector3(win.x, win.y + 0.3, win.z + 8.0), 0, -0.03);
+          this.flying = true;
+          this.tuning.cameraMode = 'chase';
+          this.cameraRig.setMode('chase', this.plane);
+          this.cameraRig.snapToChase(this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(win.x, 4, win.z));
+        } else if (name === 'deliver-start-window') {
+          // Place plane approaching straight into the Start House open window so the next flight ticks trigger return delivery!
+          this.activeLeg = 'return';
+          this.syncDeliveryBeaconTarget();
+          this.deliveryBeacon.setActive(true);
+          const win = this.deliveryHouses.startWindowTarget;
+          this.plane.spawnFromWindow(new THREE.Vector3(win.x, win.y + 0.3, win.z - 8.0), Math.PI, -0.03);
+          this.flying = true;
+          this.tuning.cameraMode = 'chase';
+          this.cameraRig.setMode('chase', this.plane);
+          this.cameraRig.snapToChase(this.plane);
+          this.lighting.updateShadowFocus(new THREE.Vector3(win.x, 4, win.z));
         } else if (name === 'debug-normals') {
+          this.activeLeg = 'outbound';
           this.flying = false;
           this.cleanHud = true;
           this.hud.setCleanMode(true);
@@ -623,6 +717,7 @@ export class Game {
           this.cameraRig.setMode('reference', this.plane);
           this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
         } else if (name === 'compose-intro') {
+          this.activeLeg = 'outbound';
           this.flying = false;
           this.cleanHud = false;
           this.hud.setCleanMode(false);
@@ -632,6 +727,7 @@ export class Game {
           this.lighting.updateShadowFocus(new THREE.Vector3(0, 4, -12));
           this.hud.setIntroVisible(true);
         } else if (name === 'unfold-letter') {
+          this.activeLeg = 'outbound';
           this.flying = false;
           this.cleanHud = false;
           this.hud.setCleanMode(false);

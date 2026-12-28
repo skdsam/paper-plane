@@ -14,17 +14,19 @@ export interface HudCallbacks {
   onToggleDebug: () => void;
   onNoteChanged: (note: PaperNote) => void;
   onPrepareLeg: (leg: FlightLeg) => void;
+  onPlayUnfoldCutscene: (note: PaperNote) => void;
   onOpenLetter: () => void;
   onCloseLetter: () => void;
 }
 
 /**
- * Minimal pastoral HUD + Two-Way Paper Message Composer + Unfolded Letter Reveal
+ * Minimal pastoral HUD + Two-Way Paper Message Composer + Window Delivery Share Card
  * (threejs-game-ui-designer):
- * - Supports writing an outbound note (Start House -> Lake House open window) OR a return reply
- *   (Lake House open window -> Start House open window), with zero-backend `#note=...` sharing.
- * - Shows live distance to the active open house window during flight and unfolds the cotton-rag
- *   letter upon delivery, inviting the other person to write a reply and fly it back to the start.
+ * - Guides outbound flights to the Lake House open window and return reply flights back to the
+ *   Start House open window with live distance readouts.
+ * - Upon flying into either window, celebrates delivery with a one-click Share Link for the
+ *   recipient (whose link opens straight into the 3D reverse-unfold cutscene!) plus an option
+ *   to immediately play the recipient's 3D unfold & fresh-paper reply flow locally.
  */
 export class Hud {
   private readonly root: HTMLElement;
@@ -59,19 +61,24 @@ export class Hud {
   private readonly charCountEl: HTMLElement;
   private readonly shareFeedbackEl: HTMLElement;
 
-  // Unfolded paper letter reveal modal elements
+  // Window delivery / unfolded paper modal elements
   private readonly letterModal: HTMLElement;
   private readonly letterStampEl: HTMLElement;
   private readonly letterGreetingEl: HTMLElement;
   private readonly letterBodyEl: HTMLElement;
   private readonly letterSignatureEl: HTMLElement;
+  private readonly letterHintEl: HTMLElement;
   private readonly letterReplyBtn: HTMLButtonElement;
+  private readonly letterCopyBtn: HTMLButtonElement;
+  private readonly letterFeedbackEl: HTMLElement;
 
   private introVisible = false;
   private receiveMode = false;
+  private deliveredModalActive = false;
   private activeLeg: FlightLeg = 'outbound';
   private currentNote: PaperNote = { to: '', body: '', from: '', leg: 'outbound' };
   private feedbackTimer: number | null = null;
+  private letterFeedbackTimer: number | null = null;
 
   constructor(private readonly callbacks: HudCallbacks) {
     this.root = this.require('#hud-overlay');
@@ -110,7 +117,10 @@ export class Hud {
     this.letterGreetingEl = this.require('#letter-greeting');
     this.letterBodyEl = this.require('#letter-body');
     this.letterSignatureEl = this.require('#letter-signature');
+    this.letterHintEl = this.require('#letter-delivery-hint');
     this.letterReplyBtn = this.require('#btn-letter-reply') as HTMLButtonElement;
+    this.letterCopyBtn = this.require('#btn-letter-copy') as HTMLButtonElement;
+    this.letterFeedbackEl = this.require('#letter-copy-feedback');
 
     this.bindEvents();
   }
@@ -164,11 +174,25 @@ export class Hud {
         this.bodyInput.focus();
         return;
       }
-      this.callbacks.onOpenLetter();
+      this.setIntroVisible(false);
+      this.callbacks.onPlayUnfoldCutscene({ ...this.currentNote, leg: this.activeLeg });
     });
 
     this.copyLinkBtn.addEventListener('click', () => {
-      void this.copyShareLink();
+      void this.copyShareLink(false);
+    });
+
+    this.letterCopyBtn.addEventListener('click', () => {
+      if (!hasNoteContent(this.currentNote)) {
+        this.hideUnfoldedLetter();
+        this.receiveMode = false;
+        this.syncIntroViews();
+        this.setIntroVisible(true);
+        this.bodyInput.focus();
+        this.callbacks.onCloseLetter();
+        return;
+      }
+      void this.copyShareLink(true);
     });
 
     this.receiveFlyBtn.addEventListener('click', () => {
@@ -178,7 +202,7 @@ export class Hud {
 
     this.require('#btn-receive-open').addEventListener('click', () => {
       this.setIntroVisible(false);
-      this.callbacks.onOpenLetter();
+      this.callbacks.onPlayUnfoldCutscene({ ...this.currentNote, leg: this.activeLeg });
     });
 
     this.require('#btn-letter-close').addEventListener('click', () => {
@@ -187,7 +211,14 @@ export class Hud {
     });
 
     this.letterReplyBtn.addEventListener('click', () => {
-      // Flip flight leg (Lake House -> Start House return reply, or Start House -> Lake House new note)
+      // If delivered with a message, play the recipient's 3D unfold cutscene (which flows directly into fresh-paper reply!)
+      if (this.deliveredModalActive && hasNoteContent(this.currentNote)) {
+        this.hideUnfoldedLetter();
+        this.callbacks.onPlayUnfoldCutscene({ ...this.currentNote, leg: this.activeLeg });
+        return;
+      }
+
+      // Otherwise (empty plane arrived at house, or quick reply): flip leg & open composer directly
       const nextLeg: FlightLeg = this.activeLeg === 'outbound' ? 'return' : 'outbound';
       const replyTo = this.currentNote.from;
       const replyFrom = this.currentNote.to;
@@ -229,20 +260,20 @@ export class Hud {
     this.copyLinkBtn.textContent = isReturn ? 'Copy Reply Link' : 'Copy Share Link';
     this.foldGlideBtn.textContent = isReturn ? 'Fly Back to Start' : 'Fly to Lake House';
     this.bodyInput.placeholder = isReturn
-      ? 'Write your reply at the Lake House... then fly it back into the Start House window or copy the reply link!'
-      : 'Type a note to fold into the paper plane... then fly it to the Lake House window or copy the link!';
+      ? 'Write your reply at the Lake House... then fly it back into the Start House window to deliver!'
+      : 'Type a note to fold into the paper plane... then fly it into the Lake House window to deliver!';
 
     this.receiveEyebrowEl.textContent = isReturn ? 'Reply from the Lake House' : 'Special Delivery';
     this.receiveTitleEl.textContent = isReturn
       ? recipient
-        ? `A reply is flying back to ${recipient}`
-        : 'A reply is flying back home'
+        ? `A reply arrived for ${recipient}`
+        : 'A reply arrived back home'
       : recipient
         ? `A paper plane arrived for ${recipient}`
         : 'A paper plane arrived for you';
     this.receiveCopyEl.textContent = isReturn
-      ? 'Launch from the Lake House window and glide back across the valley into the Start House open window to read the reply.'
-      : 'Fly the paper plane across the lake and straight into the Lake House open window to deliver and unfold your message.';
+      ? 'Open the paper plane to unfold your reply, then grab a fresh sheet to fly another note across the lake.'
+      : 'Open the paper plane to watch it unfold on the Lake House desk, then write a reply to fly back!';
     this.receiveFlyBtn.textContent = isReturn ? 'Fly Back Home' : 'Glide to Window';
   }
 
@@ -259,19 +290,21 @@ export class Hud {
 
   showUnfoldedLetter(note: PaperNote, deliveredAtWindow = false): void {
     this.setIntroVisible(false);
+    this.deliveredModalActive = deliveredAtWindow;
+    this.letterFeedbackEl.textContent = '';
+
     const clean = sanitizeNote(note);
     const leg = clean.leg ?? this.activeLeg;
     const isReturn = leg === 'return';
     const hasMessage = hasNoteContent(clean);
+    const recipientName = clean.to || (isReturn ? 'your friend' : 'the recipient');
 
     if (deliveredAtWindow) {
       this.letterStampEl.textContent = isReturn
-        ? 'Returned to the Start House Window'
-        : 'Delivered to the Lake House Window';
+        ? 'Reply Delivered to the Start House Window'
+        : 'Message Delivered to the Lake House Window';
     } else {
-      this.letterStampEl.textContent = isReturn
-        ? 'Unfolded Reply Plane'
-        : 'Unfolded Paper Plane';
+      this.letterStampEl.textContent = isReturn ? 'Unfolded Reply Plane' : 'Unfolded Paper Plane';
     }
 
     if (hasMessage) {
@@ -279,25 +312,41 @@ export class Hud {
       this.letterBodyEl.textContent = clean.body;
       this.letterSignatureEl.textContent = clean.from ? `— ${clean.from}` : '';
       this.letterSignatureEl.classList.toggle('is-hidden', !clean.from);
+
+      if (deliveredAtWindow) {
+        this.letterHintEl.textContent = isReturn
+          ? `Your reply made it back home! Share this link so ${recipientName} sees the plane unfold at the Start House desk and can write back.`
+          : `Plane delivered! Send this share link so ${recipientName} watches it unfold at the Lake House desk, reads your note, and flies a reply back to you.`;
+        this.letterHintEl.classList.remove('is-hidden');
+        this.letterCopyBtn.textContent = isReturn ? 'Copy Reply Link' : 'Copy Share Link';
+        this.letterReplyBtn.textContent = clean.to
+          ? `Open as ${clean.to} (Unfold)`
+          : 'Play Unfold Cutscene';
+      } else {
+        this.letterHintEl.classList.add('is-hidden');
+        this.letterCopyBtn.textContent = isReturn ? 'Copy Reply Link' : 'Copy Share Link';
+        this.letterReplyBtn.textContent = isReturn ? 'Write New Note' : 'Write Reply & Fly Back';
+      }
     } else {
       this.letterGreetingEl.textContent = isReturn
-        ? 'Welcome back to the Start House!'
-        : 'Delivered to the Lake House!';
+        ? 'Arrived back at the Start House!'
+        : 'Arrived at the Lake House!';
       this.letterBodyEl.textContent = isReturn
-        ? 'You flew right back through the Start House window! Write a fresh note to glide back across the lake.'
-        : 'Your paper plane swooped right through the Lake House window! Write a reply now to fly back across the valley to the start point.';
+        ? 'You flew right into the Start House window! Write a note to send across the valley to the Lake House.'
+        : 'Your paper plane swooped right through the Lake House window! Write a message now to share or fly a reply back to the Start House.';
       this.letterSignatureEl.textContent = '';
       this.letterSignatureEl.classList.add('is-hidden');
+      this.letterHintEl.classList.add('is-hidden');
+      this.letterCopyBtn.textContent = 'Write a Message';
+      this.letterReplyBtn.textContent = isReturn ? 'Fly Out to Lake' : 'Write Reply & Fly Back';
     }
 
-    this.letterReplyBtn.textContent = isReturn
-      ? 'Write New Note'
-      : 'Write Reply & Fly Back';
     this.letterModal.classList.remove('is-hidden');
     this.syncTouchControlsVisibility();
   }
 
   hideUnfoldedLetter(): void {
+    this.deliveredModalActive = false;
     this.letterModal.classList.add('is-hidden');
     this.syncTouchControlsVisibility();
   }
@@ -344,12 +393,12 @@ export class Hud {
       if (activeLeg === 'return') {
         this.deliveryBannerEl.textContent =
           dist <= 38
-            ? 'Almost home — fly through the open Start House window!'
-            : `Fly your reply back to the Start House window · ${dist} m`;
+            ? 'Almost home — fly through the open Start House window to deliver!'
+            : `Fly your reply back into the Start House window · ${dist} m`;
       } else {
         this.deliveryBannerEl.textContent =
           dist <= 38
-            ? 'Right ahead — fly through the open Lake House window!'
+            ? 'Right ahead — fly through the open Lake House window to deliver!'
             : `Fly across the lake into the Lake House window · ${dist} m`;
       }
     }
@@ -363,7 +412,7 @@ export class Hud {
     });
   }
 
-  private async copyShareLink(): Promise<void> {
+  private async copyShareLink(inLetterModal: boolean): Promise<void> {
     if (!hasNoteContent(this.currentNote)) {
       this.showShareFeedback('Type a message first to create your shareable plane link.', true);
       this.bodyInput.focus();
@@ -377,15 +426,28 @@ export class Hud {
       // Ignore history restrictions in sandboxed embeds
     }
 
+    const okMsg =
+      this.activeLeg === 'return'
+        ? 'Reply link copied! Opening it plays the 3D unfold cutscene at the Start House.'
+        : 'Share link copied! Opening it plays the 3D unfold cutscene at the Lake House.';
+    const fallbackMsg = 'Link updated in address bar — copy the URL to send!';
+
+    let message = okMsg;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      this.showShareFeedback(
-        this.activeLeg === 'return'
-          ? 'Reply link copied! Send it back to fly home, or click Fly Back to Start.'
-          : 'Shareable link copied! Send it to a friend to fly to the Lake House & reply.',
-      );
     } catch {
-      this.showShareFeedback('Link updated in address bar — copy the URL to send!');
+      message = fallbackMsg;
+    }
+
+    if (inLetterModal) {
+      this.letterFeedbackEl.textContent = message;
+      this.letterFeedbackEl.style.color = '#216e32';
+      if (this.letterFeedbackTimer !== null) window.clearTimeout(this.letterFeedbackTimer);
+      this.letterFeedbackTimer = window.setTimeout(() => {
+        this.letterFeedbackEl.textContent = '';
+      }, 4500);
+    } else {
+      this.showShareFeedback(message);
     }
   }
 

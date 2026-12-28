@@ -174,6 +174,10 @@ export class DeliveryHouses {
     this.startHouseGroup.visible = visible;
   }
 
+  setLakeHouseVisible(visible: boolean): void {
+    this.lakeHouseGroup.visible = visible;
+  }
+
   private buildHouseWithOpenWindow(opts: {
     name: string;
     materials: SharedMaterialKit;

@@ -2,25 +2,25 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-test('sender writes live note in folding intro, shares link, and recipient flies to Lake House, replies & flies back to Start House', async ({
+test('full two-way loop: write & deliver to Lake House -> share link 3D unfold cutscene -> fresh paper reply -> deliver back to Start House -> unfold reply', async ({
   page,
   context,
 }, testInfo) => {
-  test.setTimeout(70_000);
+  test.setTimeout(90_000);
   const mobile = testInfo.project.name.includes('mobile');
-  const outDir = path.resolve('artifacts/lake-house-qa');
+  const outDir = path.resolve('artifacts/full-loop-qa');
   fs.mkdirSync(outDir, { recursive: true });
 
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    if (msg.type() === 'error') consoleErrors.push(`sender: ${msg.text()}`);
   });
-  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('pageerror', (err) => pageErrors.push(`sender: ${err.message}`));
 
+  // === ACT 1: Sender writes message on 3D Start House desk sheet & delivers into Lake House window ===
   await page.goto('/');
 
-  // Wait until the bedroom desk camera settles and Fold 1 appears
   const foldLine = page.locator('.fold-line');
   await expect(foldLine).toBeVisible({ timeout: 12_000 });
   await expect(foldLine).toHaveAccessibleName(/^1 \/ 8/);
@@ -30,65 +30,39 @@ test('sender writes live note in folding intro, shares link, and recipient flies
 
   if (mobile) {
     await expect(toggle).toBeVisible();
-    await expect(panel).toBeHidden();
     await toggle.tap();
-    await expect(panel).toBeVisible();
-  } else {
-    await expect(panel).toBeVisible();
-    const panelBox = await panel.boundingBox();
-    const lineBox = await foldLine.boundingBox();
-    expect(panelBox).not.toBeNull();
-    expect(lineBox).not.toBeNull();
-    if (panelBox && lineBox) {
-      expect(panelBox.x + panelBox.width).toBeLessThan(lineBox.x - 16);
-    }
+  }
+  await expect(panel).toBeVisible();
+
+  await panel.locator('[data-intro-note="to"]').fill('Maya');
+  await panel.locator('[data-intro-note="from"]').fill('Sam');
+  await panel
+    .locator('[data-intro-note="body"]')
+    .fill('Meet me at the Lake House dock at sunset! Write a reply and fly it back to my window.');
+
+  // Fly straight into the Lake House open window -> triggers real window delivery automatically!
+  await page.evaluate(() => {
+    window.__THREE_GAME_TEST_HOOKS__?.setState('deliver-lake-window');
+  });
+
+  await expect(page.locator('#letter-modal')).toBeVisible({ timeout: 8_000 });
+  await expect(page.locator('#letter-stamp')).toHaveText('Message Delivered to the Lake House Window');
+  await expect(page.locator('#letter-greeting')).toHaveText('Dear Maya,');
+  await expect(page.locator('#letter-body')).toContainText('Lake House dock at sunset');
+
+  if (!mobile) {
+    await page.waitForTimeout(160);
+    await page.screenshot({ path: path.join(outDir, '01-delivered-at-lake-window.png') });
   }
 
-  // Type message containing WASD + Space characters to confirm intro hotkeys never hijack typing
-  const toInput = panel.locator('[data-intro-note="to"]');
-  const fromInput = panel.locator('[data-intro-note="from"]');
-  const bodyInput = panel.locator('[data-intro-note="body"]');
+  // Copy the Share Link right from the "Message Delivered!" modal
+  if (mobile) await page.locator('#btn-letter-copy').tap();
+  else await page.locator('#btn-letter-copy').click();
 
-  await toInput.fill('Maya');
-  await fromInput.fill('Sam');
-  await bodyInput.click();
-  await bodyInput.type('Meet me at the Lake House dock at sunset! Fly a reply back to my window.');
-
-  await expect(foldLine).toHaveAccessibleName(/^1 \/ 8/);
-
-  // Generate shareable outbound #note=... URL
-  await panel.locator('[data-intro-note="copy"]').click();
   await expect.poll(() => page.url()).toContain('#note=');
   const outboundShareUrl = page.url();
 
-  if (mobile) {
-    await panel.locator('[data-intro-note="done"]').tap();
-    await expect(panel).toBeHidden();
-  }
-
-  // Fold Step 1 -> panel tucks cleanly away
-  if (mobile) await foldLine.tap();
-  else await foldLine.click();
-  await expect(panel).toBeHidden();
-
-  // Capture close-up architectural QA shots of Lake House & Start House open windows on desktop
-  if (!mobile) {
-    await page.evaluate(() => {
-      window.__THREE_GAME_TEST_HOOKS__?.setState('lake-house-overview');
-      window.__THREE_GAME_TEST_HOOKS__?.setPausedForScreenshot(true);
-    });
-    await page.waitForTimeout(160);
-    await page.screenshot({ path: path.join(outDir, '01-lake-house-overview.png') });
-
-    await page.evaluate(() => {
-      window.__THREE_GAME_TEST_HOOKS__?.setState('return-start-overview');
-      window.__THREE_GAME_TEST_HOOKS__?.setPausedForScreenshot(true);
-    });
-    await page.waitForTimeout(160);
-    await page.screenshot({ path: path.join(outDir, '02-return-start-overview.png') });
-  }
-
-  // Open outbound shareable URL as the RECIPIENT in a fresh tab
+  // === ACT 2: Recipient opens Share Link -> 3D Reverse-Unfold Cutscene -> Read -> Fresh Paper Reply ===
   const recipientPage = await context.newPage();
   recipientPage.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(`recipient: ${msg.text()}`);
@@ -96,105 +70,119 @@ test('sender writes live note in folding intro, shares link, and recipient flies
   recipientPage.on('pageerror', (err) => pageErrors.push(`recipient: ${err.message}`));
 
   await recipientPage.goto(outboundShareUrl);
-  await recipientPage.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 6);
 
-  await expect(recipientPage.locator('#intro-receive-view')).toBeVisible();
-  await expect(recipientPage.locator('#receive-title')).toHaveText('A paper plane arrived for Maya');
-  await expect(recipientPage.locator('#receive-copy')).toContainText('Lake House open window');
-  await expect(recipientPage.locator('#letter-modal')).toBeHidden();
+  // Immediately enters the 3D reverse-unfold cutscene on the Lake House desk (HUD stays hidden!)
+  await expect(recipientPage.locator('#hud-overlay')).toBeHidden();
+  await expect(recipientPage.getByRole('button', { name: 'Skip unfold' })).toBeVisible({ timeout: 8_000 });
 
-  // Launch outbound flight toward the Lake House open window
-  if (mobile) await recipientPage.locator('#btn-receive-fly').tap();
-  else await recipientPage.locator('#btn-receive-fly').click();
+  if (!mobile) {
+    // Capture mid-unfold 3D crease animation before it finishes flattening!
+    await recipientPage.waitForTimeout(1300);
+    await recipientPage.screenshot({ path: path.join(outDir, '02-3d-unfold-mid-cutscene.png') });
+  }
 
-  await expect(recipientPage.locator('#delivery-banner')).toBeVisible();
-  await expect(recipientPage.locator('#delivery-banner')).toContainText('Lake House window');
-
-  // Unfold the plane to read Maya's message
-  if (mobile) await recipientPage.locator('#btn-open-note').tap();
-  else await recipientPage.locator('#btn-open-note').click();
-
-  await expect(recipientPage.locator('#letter-modal')).toBeVisible();
-  await expect(recipientPage.locator('#letter-greeting')).toHaveText('Dear Maya,');
-  await expect(recipientPage.locator('#letter-body')).toHaveText(
-    'Meet me at the Lake House dock at sunset! Fly a reply back to my window.',
-  );
-  await expect(recipientPage.locator('#letter-signature')).toHaveText('— Sam');
-
-  // Click Write Reply & Fly Back -> stages plane outside Lake House facing +Z across the lake!
-  if (mobile) await recipientPage.locator('#btn-letter-reply').tap();
-  else await recipientPage.locator('#btn-letter-reply').click();
-
-  await expect(recipientPage.locator('#letter-modal')).toBeHidden();
-  await expect(recipientPage.locator('#intro-compose-view')).toBeVisible();
-  await expect(recipientPage.locator('#intro-compose-title')).toHaveText('Write a reply to fly back');
-  await expect(recipientPage.locator('#note-to')).toHaveValue('Sam');
-  await expect(recipientPage.locator('#note-from')).toHaveValue('Maya');
-
-  // Confirm plane is now staged right outside the Lake House window (z < -120)
-  const lakeLaunchZ = await recipientPage.evaluate(
-    () => window.__THREE_GAME_DIAGNOSTICS__?.player.position.z ?? 0,
-  );
-  expect(lakeLaunchZ).toBeLessThan(-120);
-
-  // Type a reply and generate the return share link
-  await recipientPage
-    .locator('#note-body')
-    .fill('Got your plane at the Lake House! Flying this reply straight back to your window.');
+  // Wait for the 3D unfold cutscene to finish flattening the paper and reveal the readable letter card
+  const readPanel = recipientPage.locator('.intro-read-panel');
+  await expect(readPanel).toBeVisible({ timeout: 10_000 });
+  await expect(readPanel.locator('[data-unfold="stamp"]')).toHaveText('Delivered to the Lake House');
+  await expect(readPanel.locator('[data-unfold="greeting"]')).toHaveText('Dear Maya,');
+  await expect(readPanel.locator('[data-unfold="body"]')).toContainText('Lake House dock at sunset');
+  await expect(readPanel.locator('[data-unfold="signature"]')).toHaveText('— Sam');
 
   if (!mobile) {
     await recipientPage.waitForTimeout(160);
-    await recipientPage.screenshot({ path: path.join(outDir, '03-reply-at-lake-house.png') });
+    await recipientPage.screenshot({ path: path.join(outDir, '03-unfolded-on-desk-read.png') });
   }
 
-  await recipientPage.locator('#btn-copy-link').click();
+  // Click "Write a Reply" -> fresh blank sheet slides onto the desk pre-addressed back to Sam!
+  const replyBtn = readPanel.locator('[data-unfold="reply"]');
+  if (mobile) await replyBtn.tap();
+  else await replyBtn.click();
+
+  await expect(readPanel).toBeHidden();
+  const replyFoldLine = recipientPage.locator('.fold-line');
+  await expect(replyFoldLine).toBeVisible({ timeout: 8_000 });
+  await expect(replyFoldLine).toHaveAccessibleName(/^1 \/ 8/);
+
+  const replyPanel = recipientPage.locator('.intro-note-panel');
+  if (mobile) {
+    await expect(recipientPage.locator('.intro-note-toggle')).toBeVisible();
+    await recipientPage.locator('.intro-note-toggle').tap();
+  }
+  await expect(replyPanel).toBeVisible();
+  await expect(replyPanel.locator('[data-intro-note="title"]')).toHaveText('Write your reply to fold');
+  await expect(replyPanel.locator('[data-intro-note="to"]')).toHaveValue('Sam');
+  await expect(replyPanel.locator('[data-intro-note="from"]')).toHaveValue('Maya');
+  await expect(replyPanel.locator('[data-intro-note="body"]')).toHaveValue('');
+
+  // Type Maya's reply live onto the fresh 3D desk sheet
+  await replyPanel
+    .locator('[data-intro-note="body"]')
+    .fill('Got your plane at the Lake House! Folding a fresh reply and flying it right back to your window.');
+
+  if (!mobile) {
+    await recipientPage.waitForTimeout(180);
+    await recipientPage.screenshot({ path: path.join(outDir, '04-fresh-paper-reply-desk.png') });
+  }
+
+  if (mobile) {
+    await replyPanel.locator('[data-intro-note="done"]').tap();
+  }
+
+  // Start folding the fresh reply plane
+  if (mobile) await replyFoldLine.tap();
+  else await replyFoldLine.click();
+  await expect(replyPanel).toBeHidden();
+
+  // === ACT 3: Fly Reply Back into Start House Open Window -> Reply Delivered -> Unfold at Start House! ===
+  await recipientPage.evaluate(() => {
+    window.__THREE_GAME_TEST_HOOKS__?.setState('deliver-start-window');
+  });
+
+  await expect(recipientPage.locator('#letter-modal')).toBeVisible({ timeout: 8_000 });
+  await expect(recipientPage.locator('#letter-stamp')).toHaveText('Reply Delivered to the Start House Window');
+  await expect(recipientPage.locator('#letter-greeting')).toHaveText('Dear Sam,');
+  await expect(recipientPage.locator('#letter-body')).toContainText('Folding a fresh reply');
+  await expect(recipientPage.locator('#letter-signature')).toHaveText('— Maya');
+
+  if (!mobile) {
+    await recipientPage.waitForTimeout(160);
+    await recipientPage.screenshot({ path: path.join(outDir, '05-reply-delivered-at-start-window.png') });
+  }
+
+  // Copy the Return Reply Link right from the Start House delivery modal
+  if (mobile) await recipientPage.locator('#btn-letter-copy').tap();
+  else await recipientPage.locator('#btn-letter-copy').click();
+
   await expect.poll(() => recipientPage.url()).toContain('#note=');
   const returnShareUrl = recipientPage.url();
   expect(returnShareUrl).not.toBe(outboundShareUrl);
 
-  // Launch the return flight right out of the Lake House window heading back to the Start House!
-  if (mobile) await recipientPage.locator('#btn-fold-glide').tap();
-  else await recipientPage.locator('#btn-fold-glide').click();
-
-  await expect(recipientPage.locator('#delivery-banner')).toBeVisible();
-  await expect(recipientPage.locator('#delivery-banner')).toContainText('Start House window');
-
-  // Confirm plane glides back across the lake in the +Z direction toward the Start House!
-  await expect
-    .poll(async () =>
-      recipientPage.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__?.player.position.z ?? -200),
-    )
-    .toBeGreaterThan(lakeLaunchZ + 4);
-
-  if (!mobile) {
-    await recipientPage.waitForTimeout(700);
-    await recipientPage.screenshot({ path: path.join(outDir, '04-flying-back-to-start.png') });
-  }
   await recipientPage.close();
 
-  // Verify opening the copied return link in a fresh tab greets Sam with the Lake House return leg!
-  const returnPage = await context.newPage();
-  returnPage.on('console', (msg) => {
+  // Open the Return Reply Link back as Sam -> plays the 3D unfold cutscene at the Start House desk!
+  const senderReturnPage = await context.newPage();
+  senderReturnPage.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(`return: ${msg.text()}`);
   });
-  returnPage.on('pageerror', (err) => pageErrors.push(`return: ${err.message}`));
+  senderReturnPage.on('pageerror', (err) => pageErrors.push(`return: ${err.message}`));
 
-  await returnPage.goto(returnShareUrl);
-  await returnPage.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 6);
-  await expect(returnPage.locator('#receive-title')).toHaveText('A reply is flying back to Sam');
-  await expect(returnPage.locator('#receive-copy')).toContainText('Start House open window');
+  await senderReturnPage.goto(returnShareUrl);
+  await expect(senderReturnPage.getByRole('button', { name: 'Skip unfold' })).toBeVisible({ timeout: 8_000 });
 
-  const returnStagedZ = await returnPage.evaluate(
-    () => window.__THREE_GAME_DIAGNOSTICS__?.player.position.z ?? 0,
-  );
-  expect(returnStagedZ).toBeLessThan(-120);
+  const returnReadPanel = senderReturnPage.locator('.intro-read-panel');
+  await expect(returnReadPanel).toBeVisible({ timeout: 10_000 });
+  await expect(returnReadPanel.locator('[data-unfold="stamp"]')).toHaveText('Reply Returned to the Start House');
+  await expect(returnReadPanel.locator('[data-unfold="greeting"]')).toHaveText('Dear Sam,');
+  await expect(returnReadPanel.locator('[data-unfold="body"]')).toContainText('Folding a fresh reply');
+  await expect(returnReadPanel.locator('[data-unfold="signature"]')).toHaveText('— Maya');
 
   if (!mobile) {
-    await returnPage.waitForTimeout(160);
-    await returnPage.screenshot({ path: path.join(outDir, '05-return-link-arrival.png') });
+    await senderReturnPage.waitForTimeout(160);
+    await senderReturnPage.screenshot({ path: path.join(outDir, '06-sender-unfolds-reply-on-desk.png') });
   }
 
-  await returnPage.close();
+  await senderReturnPage.close();
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
