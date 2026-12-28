@@ -5,7 +5,7 @@ const V = T.Vector3;
 const up = new V(0,1,0);
 const smooth = T.MathUtils.smoothstep;
 export function buildRoom(scene:T.Group, studio:T.Scene) {
-  const skin = 0xe89962, hair = 0x472219, gold = 0xf5a31a;
+  const skin = 0xed9466, hair = 0x472219, gold = 0xf5a31a;
   const wood = 0x99532f, trim = 0x633720;
   const cube = new T.BoxGeometry(), ball = new T.IcosahedronGeometry(1,1);
   const soft = new T.SphereGeometry(1,18,12);
@@ -89,20 +89,71 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
   const cheeks=part(head,face,0xffffff,0,0,0,1,1,1);
   cheeks.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});
   part(head,ball,0xea8959,0,-.164,-.8,.117,.089,.112);
-  const eyes:T.Group[]=[];
+  // Wrap the artwork around the cheek and jaw curvature. Canvas right is local -X.
+  function feature(cx:number,cy:number,w:number,h:number,relief:number){
+    const canvas=document.createElement('canvas');
+    canvas.width=512;
+    canvas.height=320;
+    const ctx=canvas.getContext('2d')!;
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const material=new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.78});
+    material.addEventListener('dispose',()=>map.dispose());
+    const geometry=new T.PlaneGeometry(w,h,32,20);
+    const p=geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=cx-p.getX(i),y=cy+p.getY(i);
+      const r2=((x-cx)*2/w)**2+((y-cy)*2/h)**2;
+      p.setXYZ(i,x,y,front(x,y)-.006-relief*Math.max(0,1-r2)**2);
+    }
+    geometry.computeVertexNormals();
+    const mesh=new T.Mesh(geometry,material);
+    mesh.receiveShadow=true;
+    head.add(mesh);
+    return {ctx,map};
+  }
+  const eyes:Array<(open:number)=>void>=[];
   for(const s of [-1,1]){
     part(head,cloth,skin,s*.795,-.074,0,.181,.238,.146);
     part(head,soft,0xc86544,s*.85,-.077,-.103,.095,.146,.052);
-    const eye=new T.Group();
-    head.add(eye);
-    eye.position.set(s*.318,.014,front(.318,.014));
-    eye.rotation.y=-s*.37;
-    eyes.push(eye);
-    part(eye,soft,0x482018,0,.024,0,.193,.134,.062);
-    part(eye,soft,0xfff3df,0,.001,-.009,.184,.128,.069);
-    part(eye,soft,0x713419,-s*.034,-.022,-.065,.094,.103,.036);
-    part(eye,soft,0x210f0c,-s*.034,-.031,-.088,.069,.079,.021);
-    part(eye,soft,0xffffff,-s*.034-.027,.009,-.108,.022,.022,.009);
+    const {ctx,map}=feature(s*.314,.009,.445,.326,.037);
+    // Mirror the lids and gaze, keeping the window reflections on the same side.
+    if(s<0) ctx.setTransform(-1,0,0,1,512,0);
+    eyes.push(open=>{
+      ctx.clearRect(0,0,512,320);
+      const top=235-235*open;
+      const lid=new Path2D(`M49 180 C65 ${top} 350 ${top-18} 450 174`);
+      const aperture=new Path2D(lid);
+      aperture.bezierCurveTo(350,217+84*open,65,235+72*open,49,180);
+      ctx.save();
+      ctx.clip(aperture);
+      const white=ctx.createLinearGradient(0,top+30,0,235);
+      white.addColorStop(0,'#b88976');
+      white.addColorStop(.51,'#fff1dc');
+      white.addColorStop(1,'#fff9ec');
+      ctx.fillStyle=white;
+      ctx.fillRect(0,0,512,320);
+      function dot(x:number,y:number,r:number,color:string|CanvasGradient){
+        ctx.fillStyle=color;
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,Math.PI*2);
+        ctx.fill();
+      }
+      const iris=ctx.createLinearGradient(0,89,0,295);
+      iris.addColorStop(0,'#210e0b');
+      iris.addColorStop(.65,'#653012');
+      iris.addColorStop(1,'#cf792d');
+      dot(297,191,111,'#32150d');
+      dot(297,191,102,iris);
+      dot(297,185,75,'#1c0e0b');
+      dot(297+41*s,137,19,'#fffdf5');
+      dot(297-47*s,224,8,'#ffc787');
+      ctx.restore();
+      ctx.fillStyle='#391810';
+      lid.bezierCurveTo(351,top-38,57,top-39,49,180);
+      ctx.fill(lid);
+      map.needsUpdate=true;
+    });
     const brow=[.15,.32,.48,.54].map((x,i)=>{
       const y=[.212,.267,.261,.232][i];
       return new V(s*x,y,front(x,y)-.019);
@@ -114,28 +165,26 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
       part(head,soft,0xad5335,x,y,front(x,y)-.002,r,r,r).castShadow=false;
     }
   }
-  // Curved bands for the smile, teeth and lower lip.
-  function smile(color:number,span:number,top:number,bottom:number,offset:number){
-    const vertices:number[]=[], indices:number[]=[];
-    for(let i=0;i<=20;i++){
-      const u=i/10-1,x=u*span;
-      for(const depth of [top,bottom]){
-        const y=-.327-depth*(1-u*u);
-        vertices.push(x,y,front(x,y)-offset);
-      }
-      const j=i*2;
-      if(i) indices.push(j-2,j,j-1,j-1,j,j+1);
-    }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    part(head,geo,color,0,0,0,1,1,1).castShadow=false;
-  }
-  smile(0x451315,.234,.031,.145,.01);
-  smile(0xffefdb,.2,.044,.087,.016);
-  smile(0xd75d49,.13,.118,.14,.017);
-
+  const {ctx:mouth}=feature(0,-.394,.485,.336,.014);
+  const smilePath=new Path2D('M34 77 Q246 172 478 68 C376 265 179 292 34 77');
+  const cavity=mouth.createLinearGradient(0,100,0,230);
+  cavity.addColorStop(0,'#260d0c');
+  cavity.addColorStop(1,'#8b2e26');
+  mouth.fillStyle=cavity;
+  mouth.fill(smilePath);
+  mouth.save();
+  mouth.clip(smilePath);
+  mouth.fillStyle='#d66c5b';
+  mouth.fill(new Path2D('M144 231 Q257 151 381 223 L381 280 H144Z'));
+  const enamel=mouth.createLinearGradient(0,105,0,163);
+  enamel.addColorStop(0,'#d89877');
+  enamel.addColorStop(1,'#fff5df');
+  mouth.fillStyle=enamel;
+  mouth.fill(new Path2D('M80 100 Q245 163 438 89 C368 178 172 200 80 100'));
+  mouth.restore();
+  mouth.fillStyle='rgba(154,55,34,.36)';
+  mouth.fill(new Path2D('M159 232 Q247 261 355 224 Q264 282 159 232'));
+  let lastOpen=-1;
   // Each lock has a broad root, a raised ridge and a swept tip.
   part(head,cloth,0x391913,0,.42,.16,.957,.84,.94);
   function lock(root:T.Vector3,tip:T.Vector3,out:T.Vector3,w:number,c:number){
@@ -156,39 +205,51 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
       const out=new V(Math.sin(a),0,-Math.cos(a));
       const root=out.clone().multiplyScalar(.58).setY(.76+row*.32);
       const tip=out.clone().multiplyScalar(.93+row*.17+.08*Math.sin(i*7))
-        .setY(.08+row*.42+.19*Math.cos(a)+.11*Math.sin(i*4));
+        .setY(.08+row*.42+.19*Math.cos(a)+.21*Math.max(0,Math.cos(a))**4+.11*Math.sin(i*4));
       tip.x+=.28*Math.cos(a);
       tip.z+=.28*Math.sin(a);
       lock(root,tip,out,.267+row*.04,chestnut[(i+row)%4]);
     }
   }
   for(const [x,y,tx,ty,w,c] of [
-    [-.43,.91,.018,.173,.256,0],[-.06,.91,.54,.314,.246,1],
-    [.37,.92,.74,.121,.2,2],[-.64,.87,-.37,.258,.19,1],
+    [-.43,.91,.018,.275,.256,0],[-.06,.91,.54,.465,.246,1],
+    [.37,.92,.74,.121,.2,2],[-.64,.87,-.37,.42,.19,1],
     [-.31,1.1,.45,.581,.27,3],[.19,1.15,.88,.66,.22,0]
   ]) lock(new V(x,y,-.56),new V(tx,ty,-.93+tx*tx*.49),new V(0,0,-1),w,chestnut[c]);
   const arms = [-1,1].map(s=>{
-    const sleeve = part(scene,cloth,gold,0,0,0,.36,1,.36);
-    const forearm = part(scene,soft,skin,0,0,0,.19,1,.19);
+    const sleeve = part(scene,new T.CylinderGeometry(.31,.37,2,12),gold,0,0,0,1,1,1);
+    part(scene,cloth,gold,s*.78,1.23,2.51,.371,.372,.371);
+    part(sleeve,new T.CylinderGeometry(.326,.333,.17,12),0xffb82c,0,.91,0,1,1,1);
+    const elbowJoint = part(scene,cloth,skin,0,0,0,.207,.21,.207);
+    const forearm = part(scene,new T.CylinderGeometry(.124,.207,2,16),skin,0,0,0,1,1,1);
     const hand = new T.Group();
     scene.add(hand);
+    part(hand,cloth,skin,0,.06,.27,.125,.12,.122);
     part(hand,soft,skin,0,.04,.17,.162,.113,.19);
-    for(let i=0;i<4;i++)
-      part(hand,soft,skin,s*(i-1.5)*.072,0,-.02+i*.025,.043,.058,.145-i*.008);
+    for(let i=0;i<4;i++){
+      const length=[.148,.162,.145,.113][i];
+      const finger=part(hand,cloth,skin,s*(i-1.5)*.076,.012,.079-length*.55,.045,.061,length);
+      finger.rotation.x=-.14;
+      part(finger,soft,0xf4ab83,0,.805,-.492,.61,.095,.179).rotation.x=.23;
+    }
     part(hand,soft,skin,-s*.155,.022,.1,.07,.072,.13).rotation.y=s*.65;
-    return {sleeve,forearm,hand,s};
+    return {sleeve,elbowJoint,forearm,hand,s};
   });
   function link(mesh:T.Mesh,a:T.Vector3,b:T.Vector3) {
     mesh.position.lerpVectors(a,b,.5);
-    mesh.scale.y = a.distanceTo(b)*.54+.05;
+    mesh.scale.y = a.distanceTo(b)*.5;
     mesh.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize());
   }
   return (t:number,hands:T.Vector3[])=>{
     const look = smooth(t,12.9,14.4);
     head.position.set(.09*Math.sin(2*t),2.31+.05*Math.sin(t*3)+.13*look,1.93+.55*look);
-    head.rotation.set(-.34+.4*look,.23*(1-look)+.09*Math.sin(t*2),-.14*(1-look)+.055*Math.cos(t));
-    for(const eye of eyes) eye.scale.y = Math.max(.06,Math.min(1,Math.abs(Math.sin(t+.7))*12));
-    arms.forEach(({sleeve,forearm,hand,s},i)=>{
+    head.rotation.set(-.28+.34*look,.23*(1-look)+.09*Math.sin(t*2),-.21*(1-look)+.055*Math.cos(t));
+    const open=smooth(Math.abs(Math.sin(t+.7)),.014,.139);
+    if(open!==lastOpen){
+      eyes.forEach(draw=>draw(open));
+      lastOpen=open;
+    }
+    arms.forEach(({sleeve,elbowJoint,forearm,hand,s},i)=>{
       hand.position.copy(hands[i]);
       hand.rotation.y = .23*s;
       const wrist = hand.position.clone().add(new V(.06*s,.06,.27));
@@ -197,6 +258,7 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
       elbow.x += s*.43;
       elbow.y = Math.max(.32,elbow.y-.48);
       elbow.z = Math.min(elbow.z,1.55);
+      elbowJoint.position.copy(elbow);
       link(sleeve,shoulder,elbow);
       link(forearm,elbow,wrist);
     });
