@@ -20,6 +20,9 @@ export class TerrainSystem {
   readonly terrainMesh: THREE.Mesh;
   readonly mountainRing: THREE.Group;
   readonly terrainMaterial: THREE.MeshStandardMaterial;
+  readonly terrainUniforms = {
+    uTime: { value: 0 },
+  };
   private readonly biomeDebugMaterial: THREE.MeshBasicMaterial;
   private readonly normalDebugMaterial: THREE.MeshNormalMaterial;
 
@@ -30,14 +33,16 @@ export class TerrainSystem {
     this.terrainMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.90,
       metalness: 0.0,
       flatShading: false, // Smooth velvety rolling English hills — zero polygon seams!
-      envMapIntensity: 0.22,
+      envMapIntensity: 0.32,
     });
 
-    // Inject world-space lush meadow grass micro-grain, mowed sunlit streaks & golden wheat furrow texture!
+    // Inject world-space lush meadow grass micro-grain, rolling sunlit pasture waves &
+    // slow-drifting AAA cumulus cloud shadows across the English countryside hills!
     this.terrainMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this.terrainUniforms.uTime;
       shader.vertexShader =
         'varying vec3 vTerrainWorldPos;\n' +
         shader.vertexShader.replace(
@@ -47,7 +52,8 @@ export class TerrainSystem {
         );
 
       shader.fragmentShader =
-        `varying vec3 vTerrainWorldPos;
+        `uniform float uTime;
+         varying vec3 vTerrainWorldPos;
          float tHash21(vec2 p) {
            p = fract(p * vec2(127.1, 311.7));
            p += dot(p, p + 34.23);
@@ -68,19 +74,26 @@ export class TerrainSystem {
           `#include <color_fragment>
            vec2 wp = vTerrainWorldPos.xz;
            float camDist = length(cameraPosition - vTerrainWorldPos);
-           float detailFade = 1.0 - smoothstep(18.0, 95.0, camDist);
+           float detailFade = 1.0 - smoothstep(18.0, 105.0, camDist);
 
-           // Directional velvety grass-blade grain streaming gently toward camera (subtle motion texture)
-           float bladeFine = tNoise(vec2(wp.x * 4.2, wp.y * 1.45)) * 0.55 + tNoise(vec2(wp.x * 11.0, wp.y * 3.8)) * 0.45;
-           // Soft rolling sunlit pasture stripes & organic meadow dappling
-           float pastureWave = sin(wp.x * 0.34 - wp.y * 0.16 + tNoise(wp * 0.08) * 2.2) * 0.5 + 0.5;
+           // Directional velvety grass-blade grain & organic meadow clumping
+           float bladeFine = tNoise(vec2(wp.x * 4.4, wp.y * 1.55)) * 0.55 + tNoise(vec2(wp.x * 11.5, wp.y * 4.1)) * 0.45;
+           float pastureWave = sin(wp.x * 0.32 - wp.y * 0.15 + tNoise(wp * 0.08) * 2.2) * 0.5 + 0.5;
            float clumpVar = tNoise(wp * 0.24);
 
-           float grassMod = 0.90 + pastureWave * 0.12 + (clumpVar - 0.5) * 0.11 + (bladeFine - 0.5) * 0.16 * detailFade;
-           diffuseColor.rgb *= grassMod;`,
+           // Slow-drifting AAA cumulus cloud shadows sweeping gracefully across distant & midground hills!
+           vec2 cloudP = wp * 0.0155 + vec2(-uTime * 0.028, uTime * 0.008);
+           float cShadowRaw = tNoise(cloudP) * 0.65 + tNoise(cloudP * 2.15 + vec2(4.2, 1.7)) * 0.35;
+           float cloudShadow = smoothstep(0.56, 0.80, cShadowRaw);
+           // Keep foreground launch meadow bright while dapple-shading rolling hills & far fields
+           float shadowZone = smoothstep(6.0, -34.0, wp.y) * 0.85 + 0.15;
+           vec3 coolCloudTint = mix(vec3(1.0), vec3(0.76, 0.84, 0.94), cloudShadow * 0.34 * shadowZone);
+
+           float grassMod = 0.91 + pastureWave * 0.12 + (clumpVar - 0.5) * 0.11 + (bladeFine - 0.5) * 0.18 * detailFade;
+           diffuseColor.rgb *= grassMod * coolCloudTint;`,
         );
     };
-    this.terrainMaterial.customProgramCacheKey = () => 'velvet-pastoral-meadow-v1';
+    this.terrainMaterial.customProgramCacheKey = () => 'velvet-pastoral-meadow-aaa-v2';
 
     this.biomeDebugMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -303,6 +316,10 @@ export class TerrainSystem {
     }
 
     return group;
+  }
+
+  update(elapsedSeconds: number): void {
+    this.terrainUniforms.uTime.value = elapsedSeconds;
   }
 
   setDebugMode(mode: 'final' | 'normals' | 'biome'): void {

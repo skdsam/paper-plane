@@ -12,11 +12,19 @@ export interface PaperTextureBundle {
 export interface StoneTextureBundle {
   albedo: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
 }
 
 export interface RoofTextureBundle {
   albedo: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
+}
+
+export interface WoodTextureBundle {
+  albedo: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
 }
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -258,11 +266,15 @@ export function createStoneMasonryTextures(
   const rng = createSeededRandom(seed);
   const [aCanvas, aCtx] = makeCanvas(size, size);
   const [bCanvas, bCtx] = makeCanvas(size, size);
+  const [rCanvas, rCtx] = makeCanvas(size, size);
 
   aCtx.fillStyle = mortarHex;
   aCtx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#383838';
   bCtx.fillRect(0, 0, size, size);
+  // Rough matte mortar joints
+  rCtx.fillStyle = '#f2f2f2';
+  rCtx.fillRect(0, 0, size, size);
 
   const base = new THREE.Color(baseHex);
   const rows = 10;
@@ -274,27 +286,35 @@ export function createStoneMasonryTextures(
     while (x < size) {
       const w = 44 + rng() * 54;
       const h = rowH - 4 - rng() * 2;
-      const shade = 0.88 + rng() * 0.22;
-      const warm = (rng() - 0.5) * 0.06;
+      const shade = 0.86 + rng() * 0.26;
+      const warm = (rng() - 0.5) * 0.065;
       const c = base.clone().multiplyScalar(shade);
       c.r = Math.min(1, Math.max(0, c.r + warm));
       c.b = Math.min(1, Math.max(0, c.b - warm * 0.8));
 
+      const roughVal = Math.floor(175 + rng() * 48);
       const drawBlock = (ox: number) => {
         aCtx.fillStyle = `#${c.getHexString()}`;
         aCtx.beginPath();
         aCtx.roundRect(ox + 2, y + 2, w - 4, h, 4);
         aCtx.fill();
 
-        // Top sunlit bevel highlight on each stone block
-        aCtx.fillStyle = 'rgba(255,252,240,0.16)';
+        // Top sunlit bevel highlight + bottom carved shadow lip on each stone block
+        aCtx.fillStyle = 'rgba(255,252,240,0.22)';
         aCtx.fillRect(ox + 4, y + 3, w - 8, 3);
+        aCtx.fillStyle = 'rgba(55,46,38,0.18)';
+        aCtx.fillRect(ox + 4, y + h - 2, w - 8, 2.5);
 
-        const bumpVal = Math.floor(155 + rng() * 70);
+        const bumpVal = Math.floor(155 + rng() * 75);
         bCtx.fillStyle = `rgb(${bumpVal},${bumpVal},${bumpVal})`;
         bCtx.beginPath();
         bCtx.roundRect(ox + 2, y + 2, w - 4, h, 4);
         bCtx.fill();
+
+        rCtx.fillStyle = `rgb(${roughVal},${roughVal},${roughVal})`;
+        rCtx.beginPath();
+        rCtx.roundRect(ox + 2, y + 2, w - 4, h, 4);
+        rCtx.fill();
       };
 
       drawBlock(x);
@@ -304,17 +324,17 @@ export function createStoneMasonryTextures(
     }
   }
 
-  // Subtle moss & weathering speckles
-  for (let i = 0; i < 420; i += 1) {
+  // Subtle lichen, moss & mineral weathering speckles
+  for (let i = 0; i < 480; i += 1) {
     const x = rng() * size;
     const y = rng() * size;
     const rad = 2 + rng() * 9;
     aCtx.fillStyle =
       rng() > 0.72
-        ? 'rgba(92,126,56,0.13)'
+        ? 'rgba(92,126,56,0.14)'
         : rng() > 0.5
-          ? 'rgba(70,62,52,0.09)'
-          : 'rgba(255,248,232,0.08)';
+          ? 'rgba(70,62,52,0.10)'
+          : 'rgba(255,248,232,0.09)';
     aCtx.beginPath();
     aCtx.arc(x, y, rad, 0, Math.PI * 2);
     aCtx.fill();
@@ -323,22 +343,26 @@ export function createStoneMasonryTextures(
   return {
     albedo: configureTexture(aCanvas, true, repeatX, repeatY, true),
     bump: configureTexture(bCanvas, false, repeatX, repeatY, true),
+    roughness: configureTexture(rCanvas, false, repeatX, repeatY, true),
   };
 }
 
 /**
- * Terracotta English clay roof tiles with warm orange-rust tonal variation and crisp shingle courses.
+ * Terracotta English clay roof tiles with warm orange-rust tonal variation, shingle depth & ceramic sheen roughness.
  */
 export function createTerracottaRoofTextures(repeatX = 4, repeatY = 3, seed = 303): RoofTextureBundle {
   const size = 512;
   const rng = createSeededRandom(seed);
   const [aCanvas, aCtx] = makeCanvas(size, size);
   const [bCanvas, bCtx] = makeCanvas(size, size);
+  const [rCanvas, rCtx] = makeCanvas(size, size);
 
   aCtx.fillStyle = '#7e3118';
   aCtx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#303030';
   bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#e8e8e8';
+  rCtx.fillRect(0, 0, size, size);
 
   const rows = 14;
   const cols = 12;
@@ -352,7 +376,7 @@ export function createTerracottaRoofTextures(repeatX = 4, repeatY = 3, seed = 30
     for (let c = -1; c <= cols; c += 1) {
       const x = c * colW + shift;
       const tileColor = base.clone();
-      const v = 0.85 + rng() * 0.28;
+      const v = 0.84 + rng() * 0.30;
       tileColor.multiplyScalar(v);
       tileColor.r = Math.min(1, tileColor.r + (rng() - 0.45) * 0.08);
       tileColor.g = Math.min(1, tileColor.g + (rng() - 0.5) * 0.05);
@@ -361,9 +385,9 @@ export function createTerracottaRoofTextures(repeatX = 4, repeatY = 3, seed = 30
       aCtx.fillRect(x + 1.5, y + 1, colW - 3, rowH - 2.5);
 
       // Highlight ridge & cast bottom shadow lip
-      aCtx.fillStyle = 'rgba(255,215,170,0.18)';
+      aCtx.fillStyle = 'rgba(255,222,178,0.22)';
       aCtx.fillRect(x + 2, y + 2, colW - 4, 3);
-      aCtx.fillStyle = 'rgba(58,18,8,0.34)';
+      aCtx.fillStyle = 'rgba(58,18,8,0.38)';
       aCtx.fillRect(x + 1.5, y + rowH - 4.5, colW - 3, 3.5);
 
       const g = Math.floor(145 + rng() * 65);
@@ -371,13 +395,131 @@ export function createTerracottaRoofTextures(repeatX = 4, repeatY = 3, seed = 30
       bCtx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
       bCtx.fillStyle = '#242424';
       bCtx.fillRect(x + 1, y + rowH - 3.5, colW - 2, 3.5);
+
+      // Subtle ceramic clay gloss variation on sunlit tiles vs matte shadow crevices
+      const rf = Math.floor(138 + rng() * 54);
+      rCtx.fillStyle = `rgb(${rf},${rf},${rf})`;
+      rCtx.fillRect(x + 2, y + 2, colW - 4, rowH - 5);
     }
   }
 
   return {
     albedo: configureTexture(aCanvas, true, repeatX, repeatY, true),
     bump: configureTexture(bCanvas, false, repeatX, repeatY, true),
+    roughness: configureTexture(rCanvas, false, repeatX, repeatY, true),
   };
+}
+
+/**
+ * Tactile weathered countryside timber plank texture (grain, plank joints, patina & roughness variation)
+ * for lakeside jetties, doors, gates, windmill sails, and cottage beams.
+ */
+export function createWeatheredWoodTextures(
+  baseHex = '#986339',
+  repeatX = 2,
+  repeatY = 2,
+  seed = 409,
+): WoodTextureBundle {
+  const size = 512;
+  const rng = createSeededRandom(seed);
+  const [aCanvas, aCtx] = makeCanvas(size, size);
+  const [bCanvas, bCtx] = makeCanvas(size, size);
+  const [rCanvas, rCtx] = makeCanvas(size, size);
+
+  const base = new THREE.Color(baseHex);
+  const planks = 6;
+  const plankH = size / planks;
+
+  aCtx.fillStyle = '#3d2413';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#282828';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#ececec';
+  rCtx.fillRect(0, 0, size, size);
+
+  for (let p = 0; p < planks; p += 1) {
+    const y = p * plankH;
+    const tone = base.clone().multiplyScalar(0.86 + rng() * 0.26);
+    aCtx.fillStyle = `#${tone.getHexString()}`;
+    aCtx.fillRect(0, y + 2, size, plankH - 4);
+
+    const bBase = Math.floor(150 + rng() * 45);
+    bCtx.fillStyle = `rgb(${bBase},${bBase},${bBase})`;
+    bCtx.fillRect(0, y + 2, size, plankH - 4);
+
+    const rBase = Math.floor(170 + rng() * 42);
+    rCtx.fillStyle = `rgb(${rBase},${rBase},${rBase})`;
+    rCtx.fillRect(0, y + 2, size, plankH - 4);
+
+    // Sunlit bevel top edge on each wooden plank
+    aCtx.fillStyle = 'rgba(255,232,198,0.16)';
+    aCtx.fillRect(0, y + 2, size, 3);
+
+    // Fine wood-grain fibers running horizontally
+    for (let g = 0; g < 36; g += 1) {
+      const gy = y + 4 + rng() * (plankH - 8);
+      const dark = rng() > 0.45;
+      aCtx.strokeStyle = dark ? 'rgba(54,28,12,0.18)' : 'rgba(245,214,172,0.13)';
+      aCtx.lineWidth = 0.8 + rng() * 1.6;
+      aCtx.beginPath();
+      aCtx.moveTo(0, gy);
+      aCtx.bezierCurveTo(
+        size * 0.33,
+        gy + (rng() - 0.5) * 8,
+        size * 0.66,
+        gy + (rng() - 0.5) * 8,
+        size,
+        gy,
+      );
+      aCtx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(95,95,95,0.28)' : 'rgba(205,205,205,0.22)';
+      bCtx.lineWidth = 1.0;
+      bCtx.stroke();
+    }
+  }
+
+  return {
+    albedo: configureTexture(aCanvas, true, repeatX, repeatY, true),
+    bump: configureTexture(bCanvas, false, repeatX, repeatY, true),
+    roughness: configureTexture(rCanvas, false, repeatX, repeatY, true),
+  };
+}
+
+/**
+ * Cozy sunlit cottage windowpane texture: deep sky-reflective glass with warm amber interior glow,
+ * subtle diagonal glass glint, and delicate curtain depth.
+ */
+export function createWindowPaneTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = makeCanvas(size, size);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#365874');
+  grad.addColorStop(0.55, '#4c6d82');
+  grad.addColorStop(1, '#7a6345');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Warm interior candlelight / hearth glow near lower panes
+  const glow = ctx.createRadialGradient(size * 0.5, size * 0.72, 10, size * 0.5, size * 0.72, size * 0.62);
+  glow.addColorStop(0, 'rgba(255, 224, 150, 0.72)');
+  glow.addColorStop(0.55, 'rgba(255, 186, 98, 0.28)');
+  glow.addColorStop(1, 'rgba(255, 186, 98, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft crisp diagonal sky reflection streak across glass
+  ctx.fillStyle = 'rgba(218, 244, 255, 0.24)';
+  ctx.beginPath();
+  ctx.moveTo(size * 0.12, 0);
+  ctx.lineTo(size * 0.42, 0);
+  ctx.lineTo(0, size * 0.58);
+  ctx.lineTo(0, size * 0.28);
+  ctx.closePath();
+  ctx.fill();
+
+  return configureTexture(canvas, true, 1, 1, false);
 }
 
 /**

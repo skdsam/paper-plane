@@ -893,7 +893,16 @@ export class VegetationSystem {
       return g;
     };
 
-    // 1. Delicate curving sunlit wooden bough entering ONLY the top-left corner (all twig tips leaf-clad!)
+    // 1. Delicate curving sunlit wooden bough entering ONLY the top-left corner, anchored into a real oak trunk!
+    const anchorTrunkBaseY = sampleTerrainHeight(-4.95, 24.45) - 0.35;
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.95, anchorTrunkBaseY, 24.45),
+      new THREE.Vector3(-4.72, anchorTrunkBaseY + 3.4, 24.25),
+      new THREE.Vector3(-4.1, 10.95, 24.0),
+    ]);
+    const anchorTrunkGeo = trackTemp(new THREE.TubeGeometry(trunkCurve, 8, 0.22, 6, false));
+    staging.add(new THREE.Mesh(anchorTrunkGeo, materials.treeBark));
+
     const branchCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-4.1, 10.95, 24.0),
       new THREE.Vector3(-3.0, 11.82, 23.45),

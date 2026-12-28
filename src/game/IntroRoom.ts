@@ -23,14 +23,31 @@ export function buildRoom(scene:T.Group, studio:T.Scene) {
   const box = (c:number,x:number,y:number,z:number,w:number,h:number,d:number) =>
     part(scene,cube,c,x,y,z,w,h,d);
   studio.background = new T.Color(0x75cfff);
-  studio.fog = new T.FogExp2(0xffefcd,.018);
-  const sun = new T.DirectionalLight(0xffebbf,2.5);
+  studio.fog = new T.FogExp2(0xffefcd,.016);
+  const sun = new T.DirectionalLight(0xffebc0,2.75);
   sun.position.set(-3,7,-6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024,1024);
   sun.shadow.normalBias = .012;
   sun.shadow.bias = -.0003;
-  studio.add(sun,new T.HemisphereLight(0xfffaff,0xffcfad,1.7));
+  // Soft cool window sky rim light from the open window for crisp Pixar-like depth on hands & paper
+  const windowFill = new T.DirectionalLight(0xaee2ff, .68);
+  windowFill.position.set(2.5, 4.5, -7);
+  studio.add(sun, windowFill, new T.HemisphereLight(0xfffaff,0xffcfad,1.72));
+
+  // Soft translucent morning golden sunbeam shafts slanting cleanly from the open bedroom window onto the desk!
+  const beamMat = new T.MeshBasicMaterial({
+    color: 0xfff0c2,
+    transparent: true,
+    opacity: 0.085,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const beamGeo = new T.PlaneGeometry(5.8, 9.2);
+  const beam = new T.Mesh(beamGeo, beamMat);
+  beam.position.set(1.2, 2.6, -0.4);
+  beam.rotation.set(0.68, -0.25, -0.42);
+  scene.add(beam);
 
   for (let i=0;i<11;i++) {
     const z = -2.5+i*.43;

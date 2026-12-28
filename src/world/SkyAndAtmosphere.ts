@@ -56,10 +56,10 @@ export class SkyAndAtmosphere {
     scene.fog = new THREE.FogExp2(0xb6e3f8, 0.00205);
 
     this.skyUniforms = {
-      uZenithColor: { value: new THREE.Color('#1393e5').convertSRGBToLinear() },
-      uMidSkyColor: { value: new THREE.Color('#3abef4').convertSRGBToLinear() },
-      uHorizonColor: { value: new THREE.Color('#d2f1fc').convertSRGBToLinear() },
-      uGroundHazeColor: { value: new THREE.Color('#9cd3ec').convertSRGBToLinear() },
+      uZenithColor: { value: new THREE.Color('#0f86de').convertSRGBToLinear() },
+      uMidSkyColor: { value: new THREE.Color('#39baf4').convertSRGBToLinear() },
+      uHorizonColor: { value: new THREE.Color('#d8f4ff').convertSRGBToLinear() },
+      uGroundHazeColor: { value: new THREE.Color('#a4d8f0').convertSRGBToLinear() },
       uSunColor: { value: new THREE.Color('#ffefc0').convertSRGBToLinear() },
       uSunDir: { value: sunDirection.clone().normalize() },
       uApplyOutput: { value: 0 },
@@ -90,28 +90,59 @@ export class SkyAndAtmosphere {
         uniform vec3 uSunDir;
         uniform float uApplyOutput;
 
+        float skyHash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), u.x),
+            mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, -0.3, 1.0);
+          vec3 sunDir = normalize(uSunDir);
+          float sunDot = max(dot(dir, sunDir), 0.0);
 
           vec3 sky;
           if (h >= 0.0) {
-            float midMix = smoothstep(0.0, 0.14, h);
-            float topMix = smoothstep(0.09, 0.44, h);
+            float midMix = smoothstep(0.0, 0.15, h);
+            float topMix = smoothstep(0.08, 0.48, h);
             sky = mix(uHorizonColor, uMidSkyColor, midMix);
             sky = mix(sky, uZenithColor, topMix);
+
+            // Delicate painted high-altitude cirrus wisps sweeping gently across the azure sky
+            vec2 cirrusUv = dir.xz / (h + 0.24) * 1.45;
+            float c1 = skyNoise(cirrusUv * vec2(1.2, 2.8));
+            float c2 = skyNoise(cirrusUv * vec2(2.6, 5.4) + vec2(c1 * 1.2, 3.1));
+            float cirrus = smoothstep(0.62, 0.88, c1 * 0.58 + c2 * 0.42)
+              * smoothstep(0.08, 0.28, h) * (1.0 - smoothstep(0.55, 0.92, h));
+            vec3 cirrusCol = mix(vec3(0.95, 0.97, 1.02), uSunColor * 1.15, pow(sunDot, 2.0) * 0.45);
+            sky = mix(sky, cirrusCol, cirrus * 0.22);
           } else {
             sky = mix(uHorizonColor, uGroundHazeColor, smoothstep(0.0, -0.25, h));
           }
 
-          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          float broadGlow = pow(sunDot, 4.0) * 0.28;
-          float tightHalo = pow(sunDot, 26.0) * 0.45;
-          float sunDisc = smoothstep(0.997, 0.9994, sunDot) * 1.4;
-          sky += uSunColor * (broadGlow + tightHalo + sunDisc);
+          // Rayleigh + Mie golden solar aureole & crisp sun disc
+          float mieWide = pow(sunDot, 2.8) * 0.18;
+          float broadGlow = pow(sunDot, 6.0) * 0.28;
+          float tightHalo = pow(sunDot, 32.0) * 0.50;
+          float sunDisc = smoothstep(0.9968, 0.9994, sunDot) * 1.65;
+          sky += uSunColor * (mieWide + broadGlow + tightHalo + sunDisc);
 
-          float horizonBand = exp(-abs(h) * 15.0) * (0.22 + 0.16 * pow(sunDot, 2.0));
-          sky += vec3(0.96, 0.95, 0.88) * horizonBand;
+          // Warm sunlit atmospheric mist hugging the horizon line
+          float horizonBand = exp(-abs(h) * 14.5) * (0.24 + 0.22 * pow(sunDot, 2.0));
+          vec3 warmMist = mix(vec3(0.92, 0.96, 1.0), vec3(1.06, 0.97, 0.84), pow(sunDot, 1.5) * 0.65);
+          sky += warmMist * horizonBand;
 
           if (uApplyOutput > 0.5) {
             sky = sky / (sky + vec3(0.85));
@@ -190,9 +221,13 @@ export class SkyAndAtmosphere {
             col = mix(uShadowBlueColor, uMidCreamColor, smoothstep(0.06, 0.48, lit));
           }
 
-          // Extra warm golden top-sunlight catch on upper sunlit facets (like paper-plane-concept.png!)
+          // Extra warm golden top-sunlight catch + silver-lining forward scatter + soft meadow underside bounce!
           float goldenCatch = pow(max(dot(N, L), 0.0), 2.2) * smoothstep(0.25, 0.9, vCloudH) * smoothstep(0.05, 0.85, N.y);
-          col += vec3(0.32, 0.25, 0.10) * goldenCatch;
+          float silverRim = pow(max(dot(-V, L), 0.0), 4.0) * (1.0 - abs(dot(N, V))) * smoothstep(0.2, 0.9, vCloudH);
+          float meadowBounce = clamp(-N.y * 0.75 + 0.15, 0.0, 1.0) * (1.0 - vCloudH * 0.72);
+          col += vec3(0.35, 0.27, 0.12) * goldenCatch;
+          col += vec3(0.34, 0.29, 0.18) * silverRim * 0.6;
+          col += vec3(0.032, 0.058, 0.022) * meadowBounce;
 
           // Delicate forward-scattered silver-gold cloud rim facing the upper-left sun
           float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6) * max(dot(V, -L) * 0.5 + 0.5, 0.0);

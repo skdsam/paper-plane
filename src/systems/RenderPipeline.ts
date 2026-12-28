@@ -6,22 +6,25 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
- * Pastoral sunlight grading & optical foreground-corner depth-of-field bokeh pass:
- * - Preserves razor-sharp clarity across the hero paper plane, cottages, sheep, bridge, river, wheat & windmill.
- * - Gently softens ONLY the extreme close bottom-left / bottom-right launch-grove foliage corners,
- *   replicating the natural shallow-focus foreground depth framing of paper-plane-concept.png!
- * - Adds subtle warm golden sunlight veil peeking behind the top-left overhanging tree branch.
+ * AAA Filmic Pastoral Finishing Shader (threejs-aaa-graphics-builder + threejs-exposure-color-grading):
+ * - Cinematic warm-highlight / cool-shadow split-tone grading (luminous honey sunlight + rich cerulean shadow depth)
+ * - Dynamic screen-space solar atmospheric veil tracking the real sun position (plus warm upper-left morning framing)
+ * - Optical foreground-corner depth-of-field bokeh (active cleanly in Reference Shot mode)
+ * - Subtle airspeed clarity lift during boost & imperceptible filmic anti-banding dither on smooth azure sky gradients
  */
 const PastoralGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uSaturation: { value: 1.09 },
-    uContrast: { value: 1.03 },
-    uWarmth: { value: 0.036 },
-    uVignette: { value: 0.11 },
-    uSunGlowStrength: { value: 0.24 },
+    uSaturation: { value: 1.11 },
+    uContrast: { value: 1.045 },
+    uWarmth: { value: 0.044 },
+    uVignette: { value: 0.12 },
+    uSunGlowStrength: { value: 0.22 },
     uCornerDofStrength: { value: 1.0 },
+    uSunScreenPos: { value: new THREE.Vector2(0.06, 0.94) },
+    uSunVisibility: { value: 1.0 },
+    uSpeedBoost: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -40,7 +43,14 @@ const PastoralGradeShader = {
     uniform float uVignette;
     uniform float uSunGlowStrength;
     uniform float uCornerDofStrength;
+    uniform vec2 uSunScreenPos;
+    uniform float uSunVisibility;
+    uniform float uSpeedBoost;
     varying vec2 vUv;
+
+    float ditherHash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    }
 
     void main() {
       // Soft photographic lens bokeh restricted ONLY to extreme lower-left & lower-right foreground foliage corners
@@ -65,7 +75,7 @@ const PastoralGradeShader = {
         col = mix(col, acc, dofMask * 0.88);
       }
 
-      // Clean warm daylight contrast & color harmony
+      // Clean warm daylight contrast & subtle filmic split-tone color harmony
       col = max(col, vec3(0.0));
       col = mix(vec3(0.32), col, uContrast);
       col = max(col, vec3(0.0));
@@ -73,20 +83,29 @@ const PastoralGradeShader = {
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, uSaturation);
 
-      // Subtle warm golden lift in sunlit highlights while keeping sky blues crystal pure
-      float hiMask = smoothstep(0.25, 1.15, luma);
-      col.r *= 1.0 + uWarmth * hiMask;
-      col.g *= 1.0 + uWarmth * 0.55 * hiMask;
-      col.b *= 1.0 - uWarmth * 0.10 * hiMask;
+      // Filmic split-toning: crisp cool cerulean-indigo depth in shadows, warm golden honey in highlights!
+      float shadowMask = 1.0 - smoothstep(0.06, 0.42, luma);
+      float hiMask = smoothstep(0.26, 1.18, luma);
+      col.r *= 1.0 - shadowMask * 0.032 + uWarmth * hiMask;
+      col.g *= 1.0 - shadowMask * 0.008 + uWarmth * 0.58 * hiMask;
+      col.b *= 1.0 + shadowMask * 0.055 - uWarmth * 0.10 * hiMask;
 
-      // Golden morning sun-bloom peeking warmly through the top-left overhanging tree branch
-      float sunCorner = 1.0 - smoothstep(0.0, 0.36, length((vUv - vec2(0.03, 0.96)) * vec2(1.15, 1.35)));
-      col += vec3(1.0, 0.84, 0.44) * sunCorner * sunCorner * uSunGlowStrength;
+      // Dynamic sun-aligned golden atmospheric lens veil (tracks the true sun across outbound & return flights!)
+      vec2 aspectVec = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
+      float sunDist = length((vUv - uSunScreenPos) * aspectVec);
+      float sunVeil = exp(-sunDist * 2.4) * uSunVisibility;
+      float cornerKiss = (1.0 - smoothstep(0.0, 0.36, length((vUv - vec2(0.03, 0.96)) * vec2(1.15, 1.35))));
+      float glowTerm = max(sunVeil * 0.85, cornerKiss * cornerKiss * 0.92 * uCornerDofStrength);
+      col += vec3(1.0, 0.86, 0.50) * glowTerm * uSunGlowStrength;
 
-      // Whisper-soft optical edge framing
+      // Whisper-soft optical edge framing (tightens imperceptibly during high-speed breeze boost)
       float dist = distance(vUv, vec2(0.5));
-      float vig = mix(1.0, smoothstep(0.90, 0.36, dist), uVignette);
+      float vigAmt = uVignette + uSpeedBoost * 0.055;
+      float vig = mix(1.0, smoothstep(0.92, 0.34, dist), vigAmt);
       col *= vig;
+
+      // Ultra-fine filmic dither eliminates 8-bit sky gradient banding cleanly
+      col += ditherHash(vUv * uResolution) * (1.2 / 255.0);
 
       gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(64.0)), 1.0);
     }
@@ -101,9 +120,9 @@ export interface FrameRenderStats {
 /**
  * Single-tone-map HDR finishing pipeline (threejs-image-pipeline, threejs-bloom, threejs-exposure-color-grading):
  * - All custom ShaderMaterials output pure linear HDR radiance (toneMapped: false) so RenderPass never
- *   double-tone-maps the sky, river, or wheat!
- * - High-threshold selective UnrealBloomPass (1.42) softly blooms genuine HDR river sparkles & top-left sun glow
- *   while keeping crisp white paper wings and clouds halo-free!
+ *   double-tone-maps the sky, river, or wheat.
+ * - High-threshold selective UnrealBloomPass (1.28) softly blooms genuine HDR river sparkles, dock lanterns,
+ *   glowing open windows & sun aura while keeping crisp white paper wings halo-free.
  */
 export class RenderPipeline {
   postEnabled = true;
@@ -113,6 +132,8 @@ export class RenderPipeline {
   private readonly bloomPass: UnrealBloomPass;
   private readonly gradePass: ShaderPass;
   private readonly renderTarget: THREE.WebGLRenderTarget;
+  private readonly tmpSunWorld = new THREE.Vector3();
+  private readonly tmpCamForward = new THREE.Vector3();
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -130,7 +151,7 @@ export class RenderPipeline {
     this.composer = new EffectComposer(renderer, this.renderTarget);
     this.composer.addPass(new RenderPass(scene, camera));
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.18, 0.32, 1.42);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.42, 1.28);
     this.composer.addPass(this.bloomPass);
 
     this.gradePass = new ShaderPass(PastoralGradeShader);
@@ -148,6 +169,28 @@ export class RenderPipeline {
 
   setCornerDofEnabled(enabled: boolean): void {
     this.gradePass.uniforms.uCornerDofStrength.value = enabled ? 1.0 : 0.0;
+  }
+
+  /** Projects the directional sun into screen UV so the warm solar veil responds naturally to camera turns. */
+  updateLighting(
+    camera: THREE.PerspectiveCamera,
+    sunDirection: THREE.Vector3,
+    speedBoostRatio = 0,
+  ): void {
+    camera.getWorldDirection(this.tmpCamForward);
+    const alignment = this.tmpCamForward.dot(sunDirection);
+    const vis = THREE.MathUtils.smoothstep(alignment, -0.15, 0.72);
+    this.gradePass.uniforms.uSunVisibility.value = vis;
+    this.gradePass.uniforms.uSpeedBoost.value = THREE.MathUtils.clamp(speedBoostRatio, 0, 1);
+
+    if (vis > 0.005) {
+      this.tmpSunWorld.copy(camera.position).addScaledVector(sunDirection, 400);
+      this.tmpSunWorld.project(camera);
+      this.gradePass.uniforms.uSunScreenPos.value.set(
+        THREE.MathUtils.clamp(this.tmpSunWorld.x * 0.5 + 0.5, -0.25, 1.25),
+        THREE.MathUtils.clamp(this.tmpSunWorld.y * 0.5 + 0.5, -0.25, 1.25),
+      );
+    }
   }
 
   setSize(width: number, height: number, dpr: number): void {

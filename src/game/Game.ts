@@ -10,6 +10,7 @@ import { DebugTools, type GraphicsTuning } from '../systems/DebugTools';
 import { Hud } from '../systems/Hud';
 import { LightingRig } from '../systems/LightingRig';
 import { RenderPipeline } from '../systems/RenderPipeline';
+import { VfxSystem } from '../systems/VfxSystem';
 import {
   hasNoteContent,
   readNoteFromUrl,
@@ -74,6 +75,7 @@ export class Game {
   private readonly plane: PaperPlane;
   private readonly cameraRig: CameraRig;
   private readonly pipeline: RenderPipeline;
+  private readonly vfx: VfxSystem;
   private readonly hud: Hud;
   private readonly debugTools: DebugTools;
   private readonly loop: Loop;
@@ -83,7 +85,7 @@ export class Game {
     debugView: 'final',
     postProcessing: true,
     exposure: 1.0,
-    bloomStrength: 0.18,
+    bloomStrength: 0.22,
     sunElevation: 26,
     sunAzimuth: -127,
     windStrength: 0.24,
@@ -162,8 +164,10 @@ export class Game {
     this.scene.add(this.plane.trailGroup);
     this.scene.add(this.plane.contactShadowMesh);
 
-    // 8. Camera rig & ordered HDR post-processing pipeline
+    // 8. Camera rig, living atmosphere VFX & ordered HDR post-processing pipeline
     this.cameraRig = new CameraRig(this.camera, canvas);
+    this.vfx = new VfxSystem(42);
+    this.scene.add(this.vfx.group);
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera);
     this.pipeline.setBloomStrength(this.tuning.bloomStrength);
 
@@ -519,7 +523,7 @@ export class Game {
         : new THREE.Vector3(0, 4, -12);
     this.lighting.updateShadowFocus(shadowFocus);
 
-    this.updateLandscape();
+    this.updateLandscape(animDelta);
 
     const deliveryPending = !this.noteDelivered;
     this.deliveryBeacon.setActive(this.flying && deliveryPending && !this.cleanHud);
@@ -527,6 +531,7 @@ export class Game {
     if (!letterOpen && this.flying && deliveryPending && this.deliveryBeacon.checkDelivery(this.plane.position)) {
       this.noteDelivered = true;
       this.deliveryBeacon.setActive(false);
+      this.vfx.triggerDeliveryBurst(this.deliveryBeacon.windowPosition);
       this.openUnfoldedLetter(true);
     }
 
@@ -547,7 +552,9 @@ export class Game {
     this.publishDiagnostics();
   }
 
-  private updateLandscape(): void {
+  private updateLandscape(delta = 0.016): void {
+    this.materials.update(this.elapsed, this.lighting.sunDirection);
+    this.terrain.update(this.elapsed);
     this.sky.update(this.camera.position, this.elapsed, this.lighting.sunDirection);
     this.river.update(this.elapsed, this.lighting.sunDirection);
     this.deliveryHouses.update(this.elapsed);
@@ -555,6 +562,9 @@ export class Game {
     this.windmill.update(this.elapsed);
     this.sheep.update(this.elapsed);
     this.vegetation.update(this.elapsed, this.lighting.sunDirection);
+    const speedRatio = THREE.MathUtils.clamp((this.plane.speed - 14.5) / 11.5, 0, 1);
+    this.vfx.update(delta, this.elapsed, this.camera.position, this.renderer.getPixelRatio(), speedRatio);
+    this.pipeline.updateLighting(this.camera, this.lighting.sunDirection, speedRatio);
   }
 
   private render(): void {
@@ -823,6 +833,7 @@ export class Game {
     this.input.dispose();
     this.debugTools.dispose();
     this.cameraRig.dispose();
+    this.vfx.dispose();
     this.pipeline.dispose();
     this.lighting.dispose();
     this.sky.dispose();

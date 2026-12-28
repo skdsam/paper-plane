@@ -117,37 +117,44 @@ export class RiverSystem {
           );
         }
 
-        // Five-band analytic river ripple normal with screen-space derivative anti-aliasing
-        vec3 evaluateWaterNormal(vec2 xz, float t, float footprint) {
-          vec2 flow = vec2(0.0, -t * 1.45);
+        // Multi-band derivative-filtered water normal transitioning from brisk river flow to silky glassy lake swells!
+        vec3 evaluateWaterNormal(vec2 xz, float t, float footprint, float lakeBlend) {
+          float flowSpeed = mix(1.45, 0.38, lakeBlend);
+          vec2 flow = vec2(0.0, -t * flowSpeed);
           vec2 p = xz + flow;
 
           float nx = 0.0;
           float nz = 0.0;
 
-          float k1 = 0.68;
-          float ph1 = dot(p, vec2(0.84, 0.54)) * k1 - t * 1.1;
-          nx += 0.84 * k1 * 0.065 * cos(ph1);
-          nz += 0.54 * k1 * 0.065 * cos(ph1);
+          // Broad glossy lake & river swell
+          float k1 = mix(0.66, 0.42, lakeBlend);
+          float amp1 = mix(0.058, 0.036, lakeBlend);
+          float ph1 = dot(p, vec2(0.84, 0.54)) * k1 - t * mix(1.1, 0.65, lakeBlend);
+          nx += 0.84 * k1 * amp1 * cos(ph1);
+          nz += 0.54 * k1 * amp1 * cos(ph1);
 
-          float k2 = 1.42;
-          float ph2 = dot(p, vec2(-0.46, 0.89)) * k2 - t * 1.55;
+          // Cross-wave diamond ripple
+          float k2 = mix(1.38, 0.92, lakeBlend);
+          float amp2 = mix(0.048, 0.028, lakeBlend);
+          float ph2 = dot(p, vec2(-0.46, 0.89)) * k2 - t * mix(1.5, 0.9, lakeBlend);
           float aa2 = 1.0 - smoothstep(0.15, 2.2, footprint * k2);
-          nx += -0.46 * k2 * 0.055 * cos(ph2) * aa2;
-          nz += 0.89 * k2 * 0.055 * cos(ph2) * aa2;
+          nx += -0.46 * k2 * amp2 * cos(ph2) * aa2;
+          nz += 0.89 * k2 * amp2 * cos(ph2) * aa2;
 
-          float k3 = 2.8;
-          float ph3 = dot(p, vec2(0.58, -0.81)) * k3 - t * 2.15;
+          // Fine crisp sparkling capillary wave
+          float k3 = 2.65;
+          float ph3 = dot(p, vec2(0.58, -0.81)) * k3 - t * 2.05;
           float aa3 = 1.0 - smoothstep(0.1, 1.7, footprint * k3);
-          nx += 0.58 * k3 * 0.040 * cos(ph3) * aa3;
-          nz += -0.81 * k3 * 0.040 * cos(ph3) * aa3;
+          nx += 0.58 * k3 * 0.032 * cos(ph3) * aa3;
+          nz += -0.81 * k3 * 0.032 * cos(ph3) * aa3;
 
           float aaMicro = 1.0 - smoothstep(0.05, 1.35, footprint * 3.4);
-          float nA = vnoise(vec2(p.x * 1.4, p.y * 2.6) + vec2(t * 0.22, -t * 0.55));
-          float nB = vnoise(vec2(p.x * 1.4 + 0.16, p.y * 2.6) + vec2(t * 0.22, -t * 0.55));
-          float nC = vnoise(vec2(p.x * 1.4, p.y * 2.6 + 0.16) + vec2(t * 0.22, -t * 0.55));
-          nx += (nB - nA) * 0.56 * aaMicro;
-          nz += (nC - nA) * 0.56 * aaMicro;
+          float nScale = mix(1.0, 0.62, lakeBlend);
+          float nA = vnoise(vec2(p.x * 1.3, p.y * 2.3) + vec2(t * 0.2, -t * 0.48));
+          float nB = vnoise(vec2(p.x * 1.3 + 0.16, p.y * 2.3) + vec2(t * 0.2, -t * 0.48));
+          float nC = vnoise(vec2(p.x * 1.3, p.y * 2.3 + 0.16) + vec2(t * 0.2, -t * 0.48));
+          nx += (nB - nA) * 0.42 * nScale * aaMicro;
+          nz += (nC - nA) * 0.42 * nScale * aaMicro;
 
           return normalize(vec3(-nx, 1.0, -nz));
         }
@@ -155,74 +162,87 @@ export class RiverSystem {
         void main() {
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec3 L = normalize(uSunDir);
+          float lakeBlend = smoothstep(-88.0, -112.0, vWorldPos.z);
 
           float footprint = length(fwidth(vWorldPos.xz));
-          vec3 N = evaluateWaterNormal(vWorldPos.xz, uTime, footprint);
+          vec3 N = evaluateWaterNormal(vWorldPos.xz, uTime, footprint, lakeBlend);
 
           float NdotV = max(dot(N, V), 0.001);
-          float fresnel = 0.12 + 0.88 * pow(1.0 - NdotV, 3.4);
+          float fresnel = 0.08 + 0.92 * pow(1.0 - NdotV, 3.8);
 
-          // Mirror-bright sunlit summer sky & luminous reflected cumulus clouds (controlled so white plane pops cleanly!)
+          // Mirror-bright sunlit summer sky & luminous reflected cumulus clouds
           vec3 R = reflect(-V, N);
           float ry = clamp(R.y, 0.0, 1.0);
-          vec3 skyRefl = mix(uSkyHorizon * 0.85, uSkyZenith * 0.92, smoothstep(0.0, 0.45, ry));
+          vec3 skyRefl = mix(uSkyHorizon * 0.88, uSkyZenith * 0.94, smoothstep(0.0, 0.48, ry));
 
-          float cloudPatch = vnoise(vec2(vWorldPos.x * 0.09, vWorldPos.z * 0.07) + R.xz * 1.6 + vec2(uTime * 0.035, 0.0));
-          float cloudRefl = smoothstep(0.46, 0.76, cloudPatch) * 0.34;
-          skyRefl = mix(skyRefl, vec3(0.92, 0.94, 0.96), cloudRefl);
+          float cloudPatch = vnoise(vec2(vWorldPos.x * 0.075, vWorldPos.z * 0.06) + R.xz * 1.8 + vec2(uTime * 0.032, 0.0));
+          float cloudRefl = smoothstep(0.48, 0.78, cloudPatch) * 0.36;
+          skyRefl = mix(skyRefl, vec3(0.95, 0.96, 0.98), cloudRefl);
 
-          // Glossy rich turquoise-cerulean river water body
-          float depthT = smoothstep(0.06, 0.48, vBankFactor);
-          vec3 waterBody = mix(uShallowColor, uDeepColor, depthT);
+          // Jewel-like Beer-Lambert turquoise-to-emerald water body with sunlit shallow shore caustics!
+          float depthT = smoothstep(0.04, 0.46, vBankFactor);
+          vec3 shallowTint = mix(vec3(0.24, 0.46, 0.34), uShallowColor, smoothstep(0.02, 0.22, vBankFactor));
+          float caustA = vnoise(vWorldPos.xz * 1.45 + vec2(uTime * 0.32, -uTime * 0.55));
+          float caustB = vnoise(vWorldPos.xz * 2.25 - vec2(uTime * 0.28, uTime * 0.42));
+          float caustics = smoothstep(0.54, 0.84, caustA * 0.55 + caustB * 0.45) * (1.0 - depthT) * 0.34;
+          vec3 waterBody = mix(shallowTint + vec3(0.22, 0.32, 0.20) * caustics, uDeepColor, depthT);
 
-          // Lush warm-emerald reflected riverbank trees along both left and right edges!
-          float edgeBounce = 1.0 - smoothstep(0.02, 0.36, vBankFactor);
-          float treeDapple = 0.55 + 0.45 * vnoise(vec2(vWorldPos.x * 0.35, vWorldPos.z * 0.24));
-          vec3 bankReflColor = vec3(0.05, 0.22, 0.06) * treeDapple;
-          skyRefl = mix(skyRefl, bankReflColor, edgeBounce * 0.65);
+          // Lush warm-emerald reflected riverbank trees along both edges
+          float edgeBounce = 1.0 - smoothstep(0.02, 0.34, vBankFactor);
+          float treeDapple = 0.55 + 0.45 * vnoise(vec2(vWorldPos.x * 0.32, vWorldPos.z * 0.22));
+          vec3 bankReflColor = vec3(0.055, 0.24, 0.065) * treeDapple;
+          skyRefl = mix(skyRefl, bankReflColor, edgeBounce * 0.62);
 
-          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 1.12 + 0.14, 0.28, 0.78));
+          // Soft warm terracotta/amber reflection of the Lake House shimmering on the far lake shore!
+          float houseDist = length(vWorldPos.xz - vec2(4.0, -142.0));
+          float houseRefl = exp(-pow(houseDist / 11.5, 2.0)) * lakeBlend;
+          skyRefl = mix(skyRefl, vec3(0.92, 0.64, 0.36), houseRefl * 0.24 * (0.5 + 0.5 * N.z * 4.0));
+
+          float reflMix = clamp(fresnel * mix(1.08, 1.18, lakeBlend) + mix(0.14, 0.22, lakeBlend), 0.26, 0.82);
+          vec3 col = mix(waterBody, skyRefl, reflMix);
 
           // Crisp twin-arch stone bridge shadow & reflected arches directly under z = uBridgeZ
           float bridgeBand = exp(-pow((vWorldPos.z - uBridgeZ) / 3.8, 2.0));
           float centerPierShadow = 0.56 + 0.44 * exp(-pow((vWorldPos.x - uBridgeX) / 2.2, 2.0));
           col *= (1.0 - bridgeBand * 0.54 * centerPierShadow);
 
-          // Crisp horizontal rippled sky-sheen bands across the winding river
-          float rippleH = smoothstep(0.48, 0.80, vnoise(vec2(vWorldPos.x * 0.72 + N.x * 4.5, vWorldPos.z * 2.9 - uTime * 1.15)));
-          col = mix(col, uSkyHorizon * 0.96, rippleH * 0.28 * depthT * (1.0 - bridgeBand * 0.75));
+          // Delicate rippled sky-sheen across the river & silky shimmer on the lake
+          float rippleH = smoothstep(0.52, 0.84, vnoise(vec2(vWorldPos.x * 0.62 + N.x * 4.2, vWorldPos.z * 2.4 - uTime * mix(1.1, 0.45, lakeBlend))));
+          col = mix(col, uSkyHorizon * 0.96, rippleH * mix(0.22, 0.14, lakeBlend) * depthT * (1.0 - bridgeBand * 0.75));
 
-          // Focused glittering sunlit ripple sparkles right down the center channel downstream of the bridge!
-          vec3 glitterSunDir = normalize(vec3(0.14, 0.27, -0.95));
+          // Disciplined anisotropic solar glints that sparkle cleanly into HDR bloom!
+          vec3 glitterSunDir = normalize(vec3(0.14, 0.28, -0.95));
           vec3 valleySunH = normalize(glitterSunDir + V);
-          float nDotH = max(dot(N, valleySunH), 0.0);
-          float broadSheen = pow(nDotH, 24.0) * 0.22;
-          float sharpSpec = pow(nDotH, 90.0) * 0.55;
+          vec3 trueSunH = normalize(L + V);
+          float nDotH = max(max(dot(N, valleySunH), 0.0), max(dot(N, trueSunH), 0.0) * 0.88);
+          float broadSheen = pow(nDotH, 28.0) * 0.24;
+          float sharpSpec = pow(nDotH, 110.0) * 0.72;
 
-          vec2 sparkleUv = vec2(vWorldPos.x * 1.15 + N.x * 5.2, vWorldPos.z * 3.8 - uTime * 1.5 + N.z * 4.5);
+          vec2 sparkleUv = vec2(vWorldPos.x * 1.1 + N.x * 4.8, vWorldPos.z * 3.4 - uTime * 1.35 + N.z * 4.2);
           float sA = vnoise(sparkleUv);
-          float sB = vnoise(sparkleUv * 2.5 + vec2(17.3, -uTime * 2.1));
-          // Discrete crisp sparkling water highlights rather than a solid white wash!
-          float waveBars = smoothstep(0.64, 0.86, sA * 0.58 + sB * 0.42);
-          float starGlints = smoothstep(0.74, 0.90, sA * 0.5 + sB * 0.5) * pow(nDotH, 14.0);
+          float sB = vnoise(sparkleUv * 2.4 + vec2(17.3, -uTime * 1.9));
+          float waveBars = smoothstep(0.68, 0.88, sA * 0.58 + sB * 0.42);
+          float starGlints = smoothstep(0.77, 0.92, sA * 0.5 + sB * 0.5) * pow(nDotH, 12.0);
 
-          float streamCenter = smoothstep(0.26, 0.72, vBankFactor) * (1.0 - bridgeBand * 0.88);
-          float bridgeShimmerZone = 0.08 + 0.85 * exp(-pow((vWorldPos.z - (uBridgeZ + 10.0)) / 9.5, 2.0));
-          float upstreamShimmer = 0.35 * smoothstep(uBridgeZ - 4.0, uBridgeZ - 26.0, vWorldPos.z);
+          float streamCenter = smoothstep(0.20, 0.68, vBankFactor) * (1.0 - bridgeBand * 0.88);
+          float bridgeShimmerZone = 0.12 + 0.82 * exp(-pow((vWorldPos.z - (uBridgeZ + 10.0)) / 9.5, 2.0));
+          float upstreamShimmer = 0.42 * smoothstep(uBridgeZ - 4.0, uBridgeZ - 26.0, vWorldPos.z);
 
-          float totalGlint = (broadSheen * 0.35 + sharpSpec * 0.55 + waveBars * 0.72 + starGlints * 1.55) *
+          float totalGlint = (broadSheen * 0.35 + sharpSpec * 0.65 + waveBars * 0.56 + starGlints * 1.75) *
                              streamCenter * (bridgeShimmerZone + upstreamShimmer);
-          col += vec3(1.15, 1.11, 0.98) * totalGlint;
+          col += vec3(1.22, 1.16, 0.98) * totalGlint;
 
-          // Delicate lacy shoreline ripples kissing both banks
-          float foamNoise = vnoise(vec2(vWorldPos.x * 1.6, vWorldPos.z * 2.1 - uTime * 1.1));
-          float bankFoam = (1.0 - smoothstep(0.01, 0.11, vBankFactor)) * smoothstep(0.32, 0.70, foamNoise);
-          col = mix(col, vec3(0.88, 0.95, 0.98), bankFoam * 0.58);
+          // Delicate lacy shoreline ripples kissing both banks & lake shore
+          float foamNoise = vnoise(vec2(vWorldPos.x * 1.6, vWorldPos.z * 2.1 - uTime * 0.95));
+          float bankFoam = (1.0 - smoothstep(0.01, 0.10, vBankFactor)) * smoothstep(0.35, 0.72, foamNoise);
+          col = mix(col, vec3(0.90, 0.96, 0.99), bankFoam * 0.52);
 
-          // Coherent aerial perspective fog
+          // Coherent sun-inscattered aerial perspective fog
           float dist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
-          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          float sunFogBias = pow(max(dot(-V, L), 0.0), 3.0);
+          vec3 aerialFog = mix(uFogColor, vec3(0.96, 0.92, 0.82), sunFogBias * 0.25);
+          col = mix(col, aerialFog, clamp(fogFactor, 0.0, 1.0));
 
           if (uApplyOutput > 0.5) {
             col = col / (col + vec3(0.85));
@@ -412,7 +432,7 @@ export class RiverSystem {
 
     const rocksInst = new THREE.InstancedMesh(this.rockGeo, rockMaterial, rockMatrices.length);
     rocksInst.name = 'RiverBankRocks';
-    rocksInst.castShadow = true;
+    rocksInst.castShadow = false;
     rocksInst.receiveShadow = true;
     rockMatrices.forEach((m, i) => rocksInst.setMatrixAt(i, m));
     rocksInst.instanceMatrix.needsUpdate = true;

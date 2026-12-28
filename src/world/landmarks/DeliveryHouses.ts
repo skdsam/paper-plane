@@ -86,6 +86,14 @@ export class DeliveryHouses {
       }),
     );
 
+    const gardenBushMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#3f841e',
+        roughness: 0.84,
+        flatShading: true,
+      }),
+    );
+
     const lanternGlowMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: '#fff4c4',
@@ -114,6 +122,7 @@ export class DeliveryHouses {
       shutterMat,
       curtainMat,
       flowerMat: flowerPinkMat,
+      bushMat: gardenBushMat,
       lanternGlowMat,
       worldPos: new THREE.Vector3(lakeX, lakeY, lakeZ),
       rotY: 0,
@@ -147,6 +156,7 @@ export class DeliveryHouses {
       shutterMat,
       curtainMat,
       flowerMat: flowerPinkMat,
+      bushMat: gardenBushMat,
       lanternGlowMat,
       worldPos: new THREE.Vector3(startX, startY, startZ),
       rotY: Math.PI,
@@ -185,6 +195,7 @@ export class DeliveryHouses {
     shutterMat: THREE.MeshStandardMaterial;
     curtainMat: THREE.MeshStandardMaterial;
     flowerMat: THREE.MeshStandardMaterial;
+    bushMat: THREE.MeshStandardMaterial;
     lanternGlowMat: THREE.MeshStandardMaterial;
     worldPos: THREE.Vector3;
     rotY: number;
@@ -203,6 +214,7 @@ export class DeliveryHouses {
       shutterMat,
       curtainMat,
       flowerMat,
+      bushMat,
       lanternGlowMat,
       worldPos,
       rotY,
@@ -419,6 +431,30 @@ export class DeliveryHouses {
     ridge.position.set(0, wallH + roofPeakH + 0.16, 0);
     root.add(ridge);
 
+    // Timber eaves fascia boards, half-timber belt course & corner posts for authentic Cotswold detail!
+    const fasciaGeo = tmpGeo(new THREE.BoxGeometry(w + 1.18, 0.22, 0.18));
+    for (const side of [-1, 1]) {
+      const fascia = new THREE.Mesh(fasciaGeo, materials.woodDark);
+      fascia.position.set(0, wallH - 0.06, side * (halfD + 0.58));
+      root.add(fascia);
+    }
+
+    const beltBeam = new THREE.Mesh(
+      tmpGeo(new THREE.BoxGeometry(w + 0.22, 0.22, d + 0.22)),
+      materials.woodDark,
+    );
+    beltBeam.position.set(0, winBottomY - 0.38, 0);
+    root.add(beltBeam);
+
+    const cornerPostGeo = tmpGeo(new THREE.BoxGeometry(0.32, wallH + 0.1, 0.32));
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const post = new THREE.Mesh(cornerPostGeo, materials.woodDark);
+        post.position.set(sx * (w * 0.5 + 0.02), wallH * 0.5, sz * (halfD + 0.02));
+        root.add(post);
+      }
+    }
+
     const chimney = new THREE.Mesh(
       tmpGeo(new THREE.BoxGeometry(1.2, 3.1, 1.2)),
       materials.cottageStone,
@@ -427,32 +463,79 @@ export class DeliveryHouses {
     chimney.castShadow = true;
     root.add(chimney);
 
+    const chimCap = new THREE.Mesh(
+      tmpGeo(new THREE.BoxGeometry(1.42, 0.22, 1.42)),
+      materials.churchStone,
+    );
+    chimCap.position.set(-w * 0.34, wallH + roofPeakH + 1.42, -0.45);
+    root.add(chimCap);
+
     const pot = new THREE.Mesh(
       tmpGeo(new THREE.CylinderGeometry(0.22, 0.28, 0.58, 6)),
       materials.terracottaRoof,
     );
-    pot.position.set(-w * 0.34, wallH + roofPeakH + 1.65, -0.45);
+    pot.position.set(-w * 0.34, wallH + roofPeakH + 1.78, -0.45);
     root.add(pot);
 
-    // 6. Ground-floor timber door, porch awning, and flanking glowing cottage windows
+    // 6. Ground-floor timber door, pitched porch canopy & crisp multi-pane glowing cottage windows!
+    const doorFrame = new THREE.Mesh(
+      tmpGeo(new THREE.BoxGeometry(1.52, 2.42, 0.22)),
+      materials.woodDark,
+    );
+    doorFrame.position.set(0, 1.21, halfD + 0.04);
+    root.add(doorFrame);
+
     const door = new THREE.Mesh(
-      tmpGeo(new THREE.BoxGeometry(1.28, 2.25, 0.22)),
+      tmpGeo(new THREE.BoxGeometry(1.24, 2.22, 0.26)),
       materials.woodWarm,
     );
-    door.position.set(0, 1.14, halfD + 0.05);
+    door.position.set(0, 1.12, halfD + 0.06);
     root.add(door);
 
-    const lowerWinGeo = tmpGeo(new THREE.BoxGeometry(1.32, 1.15, 0.18));
-    const lowerGlassGeo = tmpGeo(new THREE.BoxGeometry(1.06, 0.92, 0.22));
+    const porchCanopy = new THREE.Mesh(
+      tmpGeo(new THREE.BoxGeometry(2.25, 0.18, 1.1)),
+      materials.terracottaRoof,
+    );
+    porchCanopy.position.set(0, 2.58, halfD + 0.52);
+    porchCanopy.rotation.x = 0.36;
+    porchCanopy.castShadow = true;
+    root.add(porchCanopy);
+
+    const lowerWinGeo = tmpGeo(new THREE.BoxGeometry(1.42, 1.24, 0.18));
+    const lowerGlassGeo = tmpGeo(new THREE.BoxGeometry(1.16, 1.0, 0.22));
+    const mullionVGeo = tmpGeo(new THREE.BoxGeometry(0.09, 1.04, 0.26));
+    const mullionHGeo = tmpGeo(new THREE.BoxGeometry(1.18, 0.09, 0.26));
+    const lowerSillGeo = tmpGeo(new THREE.BoxGeometry(1.58, 0.16, 0.34));
+
     for (const sx of [-3.2, 3.2]) {
       const frame = new THREE.Mesh(lowerWinGeo, materials.cottagePlaster);
       frame.position.set(sx, 1.65, halfD + 0.05);
       const glass = new THREE.Mesh(lowerGlassGeo, materials.windowGlass);
       glass.position.set(sx, 1.65, halfD + 0.07);
-      root.add(frame, glass);
+      const mV = new THREE.Mesh(mullionVGeo, materials.cottagePlaster);
+      mV.position.set(sx, 1.65, halfD + 0.08);
+      const mH = new THREE.Mesh(mullionHGeo, materials.cottagePlaster);
+      mH.position.set(sx, 1.65, halfD + 0.08);
+      const lSill = new THREE.Mesh(lowerSillGeo, materials.churchStone);
+      lSill.position.set(sx, 1.02, halfD + 0.12);
+      root.add(frame, glass, mV, mH, lSill);
     }
 
-    // 7. Optional wooden lakeside jetty/dock & warm lantern post stretching out over the water!
+    // Lush ground-level garden flower hedges hugging the stone plinth corners so the house blends organically!
+    const cornerBushGeo = tmpGeo(new THREE.DodecahedronGeometry(0.75, 0));
+    for (const sx of [-4.6, 4.6]) {
+      const bush = new THREE.Mesh(cornerBushGeo, bushMat);
+      bush.position.set(sx, 0.35, halfD + 0.65);
+      bush.scale.set(1.35, 0.85, 1.05);
+      root.add(bush);
+
+      const blossom = new THREE.Mesh(bloomGeo, flowerMat);
+      blossom.position.set(sx, 0.86, halfD + 0.78);
+      blossom.scale.setScalar(1.15);
+      root.add(blossom);
+    }
+
+    // 7. Optional wooden lakeside jetty/dock, guard rails, mooring bollards & warm lantern post!
     if (addLakesideDock) {
       const dockY = WATER_LEVEL + 0.42 - worldPos.y;
       const dockDeck = new THREE.Mesh(
@@ -464,6 +547,14 @@ export class DeliveryHouses {
       dockDeck.receiveShadow = true;
       root.add(dockDeck);
 
+      // Side curb beams & mooring cleats along the wooden jetty
+      const curbGeo = tmpGeo(new THREE.BoxGeometry(0.2, 0.24, 9.25));
+      for (const px of [-1.62, 1.62]) {
+        const curb = new THREE.Mesh(curbGeo, materials.woodDark);
+        curb.position.set(px, dockY + 0.12, halfD + 4.9);
+        root.add(curb);
+      }
+
       // Stepped wooden walkway connecting front door to lakeside dock
       const stepDeck = new THREE.Mesh(
         tmpGeo(new THREE.BoxGeometry(2.6, 0.28, 2.2)),
@@ -472,28 +563,36 @@ export class DeliveryHouses {
       stepDeck.position.set(0, dockY * 0.45, halfD + 1.1);
       root.add(stepDeck);
 
-      const pilingGeo = tmpGeo(new THREE.CylinderGeometry(0.18, 0.2, 2.4, 6));
-      for (const px of [-1.45, 1.45]) {
+      const pilingGeo = tmpGeo(new THREE.CylinderGeometry(0.19, 0.22, 2.6, 6));
+      for (const px of [-1.48, 1.48]) {
         for (const pz of [halfD + 2.4, halfD + 5.8, halfD + 9.0]) {
           const piling = new THREE.Mesh(pilingGeo, materials.woodDark);
-          piling.position.set(px, dockY - 0.75, pz);
+          piling.position.set(px, dockY - 0.65, pz);
           root.add(piling);
         }
       }
 
-      // Warm dockside lantern post at front-left end of the jetty
+      // Warm dockside lantern post + top roof cap + glowing amber crystal at front-left jetty corner
       const lanternPost = new THREE.Mesh(
-        tmpGeo(new THREE.CylinderGeometry(0.1, 0.13, 2.3, 6)),
+        tmpGeo(new THREE.CylinderGeometry(0.1, 0.13, 2.35, 6)),
         materials.woodDark,
       );
-      lanternPost.position.set(-1.45, dockY + 1.15, halfD + 9.0);
+      lanternPost.position.set(-1.48, dockY + 1.18, halfD + 9.0);
       root.add(lanternPost);
+
+      const lanternCap = new THREE.Mesh(
+        tmpGeo(new THREE.ConeGeometry(0.38, 0.28, 4)),
+        materials.woodDark,
+      );
+      lanternCap.position.set(-1.48, dockY + 2.68, halfD + 9.0);
+      lanternCap.rotation.y = Math.PI / 4;
+      root.add(lanternCap);
 
       const lanternLamp = new THREE.Mesh(
         tmpGeo(new THREE.OctahedronGeometry(0.28, 0)),
         lanternGlowMat,
       );
-      lanternLamp.position.set(-1.45, dockY + 2.38, halfD + 9.0);
+      lanternLamp.position.set(-1.48, dockY + 2.38, halfD + 9.0);
       root.add(lanternLamp);
     }
 
