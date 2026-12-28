@@ -28,6 +28,9 @@ export const LANDMARK_COORDS = {
   bridge: { x: 4.5, z: -30.0 },
   windmill: { x: 35.5, z: -72.0 },
   church: { x: -35.5, z: -64.0 },
+  lakeCenter: { x: 4.0, z: -124.0 },
+  lakeHouse: { x: 4.0, z: -150.0 },
+  startHouse: { x: 0.0, z: 36.2 },
   cottages: [
     // Hero front cottage at crisp 3/4 view showing front facade, timber windows, doorway, garden wall, gate & rose beds!
     { x: -19.2, z: -13.0, rotY: 0.36, scale: 0.92, hasGarden: true, hasSmoke: true },
@@ -82,7 +85,10 @@ export function getRiverCenterX(z: number): number {
   const downstreamSweep = (softNow - softRef) * 3.15;
   const u = z + 30;
   const meander = Math.sin(u * 0.056) * 3.4 - Math.sin(u * 0.023) * 1.65;
-  return 4.5 + downstreamSweep + meander;
+  const riverX = 4.5 + downstreamSweep + meander;
+  // Gently align the far end of the river into the sunlit lake basin facing the Lake House
+  const lakePull = smoothstep(-88, -118, z);
+  return THREE.MathUtils.lerp(riverX, LANDMARK_COORDS.lakeCenter.x, lakePull);
 }
 
 export function getRiverTangentAngle(z: number): number {
@@ -95,7 +101,15 @@ export function getRiverHalfWidth(z: number): number {
   const downstreamWiden = smoothstep(-58, 28, z) * 2.4;
   const farNarrow = smoothstep(-52, -165, z) * 1.6;
   const bridgePinch = Math.exp(-Math.pow((z + 30) / 14, 2)) * 0.55;
-  return Math.max(2.9, 5.2 + downstreamWiden - farNarrow - bridgePinch);
+  const baseRiver = Math.max(2.9, 5.2 + downstreamWiden - farNarrow - bridgePinch);
+
+  // Far end of the river blooms into a serene oval countryside lake ending cleanly at the Lake House shore
+  const riverEndFade = 1 - smoothstep(-136, -145.5, z);
+  const uLake = (z - LANDMARK_COORDS.lakeCenter.z) / 22.5;
+  const lakeBasin =
+    Math.abs(uLake) < 1 ? 24.5 * Math.sqrt(Math.max(0, 1 - uLake * uLake)) : 0;
+  const riverMouthJoin = smoothstep(-90, -104, z) * riverEndFade * 3.8;
+  return Math.max(baseRiver * riverEndFade + riverMouthJoin, lakeBasin);
 }
 
 /**
@@ -217,8 +231,29 @@ export function sampleTerrainHeight(x: number, z: number): number {
     (1 - smoothstep(rw + 9.0, rw + 16.5, distRiver));
   h = THREE.MathUtils.lerp(h, 2.05, bridgeApproach * 0.7);
 
-  // Soft, lush, gentle riverbanks tucked smoothly to waterline
-  const channelCut = 1 - smoothstep(rw - 0.4, rw + 6.8, distRiver);
+  // Level grassy terrace at the far shoreline for the Lake House
+  const lakeHouseWeight = Math.exp(
+    -(
+      Math.pow((x - LANDMARK_COORDS.lakeHouse.x) / 13.5, 2) +
+      Math.pow((z - LANDMARK_COORDS.lakeHouse.z) / 9.0, 2)
+    ),
+  );
+  h = THREE.MathUtils.lerp(h, 2.25, lakeHouseWeight * 0.85);
+
+  // Cozy level lawn terrace behind the launch ridge for the Start House return window
+  const startHouseWeight = Math.exp(
+    -(
+      Math.pow((x - LANDMARK_COORDS.startHouse.x) / 11.0, 2) +
+      Math.pow((z - LANDMARK_COORDS.startHouse.z) / 6.6, 2)
+    ),
+  );
+  h = THREE.MathUtils.lerp(h, 4.35, startHouseWeight * 0.82);
+
+  // Soft, lush, gentle riverbanks & lake basin tucked smoothly to waterline
+  const channelCut =
+    rw > 0.05
+      ? (1 - smoothstep(rw - 0.4, rw + 6.8, distRiver)) * smoothstep(0.05, 1.8, rw)
+      : 0;
   const bedDepth = -1.35 + 0.14 * Math.sin(z * 0.14);
   h = THREE.MathUtils.lerp(h, bedDepth, channelCut);
 
@@ -230,7 +265,7 @@ export function sampleField(x: number, z: number): FieldSample {
   const rw = getRiverHalfWidth(z);
   const dist = Math.abs(x - rx);
   const height = sampleTerrainHeight(x, z);
-  const isRiver = dist < rw + 0.35 && height <= WATER_LEVEL + 0.12;
+  const isRiver = rw > 0.1 && dist < rw + 0.35 && height <= WATER_LEVEL + 0.12;
   const wheatWeight = getWheatWeight(x, z);
   const rockWeight = getRockWeight(x, z);
   const villageWeight = getVillageWeight(x, z);

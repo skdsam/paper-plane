@@ -19,6 +19,8 @@ export class CameraRig {
   private readonly desiredPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
   private readonly currentLook = LANDMARK_COORDS.cameraLookAt.clone();
+  private readonly idlePos = LANDMARK_COORDS.cameraStart.clone();
+  private readonly idleLook = LANDMARK_COORDS.cameraLookAt.clone();
   private readonly tmpBack = new THREE.Vector3();
   private readonly tmpForward = new THREE.Vector3();
   private readonly desktopFov = 47;
@@ -59,10 +61,20 @@ export class CameraRig {
     }
   }
 
+  setIdleView(pos: THREE.Vector3, lookAt: THREE.Vector3): void {
+    this.idlePos.copy(pos);
+    this.idleLook.copy(lookAt);
+  }
+
+  resetIdleViewToReference(): void {
+    this.idlePos.copy(LANDMARK_COORDS.cameraStart);
+    this.idleLook.copy(LANDMARK_COORDS.cameraLookAt);
+  }
+
   snapToReference(): void {
     this.camera.fov = this.getAdaptiveBaseFov();
-    this.camera.position.copy(LANDMARK_COORDS.cameraStart);
-    this.currentLook.copy(LANDMARK_COORDS.cameraLookAt);
+    this.camera.position.copy(this.idlePos);
+    this.currentLook.copy(this.idleLook);
     this.camera.lookAt(this.currentLook);
     this.camera.updateProjectionMatrix();
   }
@@ -93,8 +105,8 @@ export class CameraRig {
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, baseFov, 1 - Math.exp(-delta * 6));
         this.camera.updateProjectionMatrix();
       }
-      this.camera.position.lerp(LANDMARK_COORDS.cameraStart, 1 - Math.exp(-delta * 8));
-      this.currentLook.lerp(LANDMARK_COORDS.cameraLookAt, 1 - Math.exp(-delta * 8));
+      this.camera.position.lerp(this.idlePos, 1 - Math.exp(-delta * 8));
+      this.currentLook.lerp(this.idleLook, 1 - Math.exp(-delta * 8));
       this.camera.lookAt(this.currentLook);
       return;
     }

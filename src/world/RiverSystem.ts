@@ -259,8 +259,8 @@ export class RiverSystem {
 
   private buildRiverRibbonGeometry(): THREE.BufferGeometry {
     const zStart = 50;
-    const zEnd = -180;
-    const lengthSegs = 180;
+    const zEnd = -146.2;
+    const lengthSegs = 160;
     const widthSegs = 12;
 
     const positions: number[] = [];
@@ -272,7 +272,8 @@ export class RiverSystem {
       const tz = iz / lengthSegs;
       const z = THREE.MathUtils.lerp(zStart, zEnd, tz);
       const centerX = getRiverCenterX(z);
-      const halfW = getRiverHalfWidth(z) + 1.95;
+      const rw = getRiverHalfWidth(z);
+      const halfW = rw > 0.08 ? rw + 1.95 : 0;
 
       for (let ix = 0; ix <= widthSegs; ix += 1) {
         const tx = ix / widthSegs;
@@ -375,12 +376,16 @@ export class RiverSystem {
     const reedMatrices: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
 
-    for (let z = 34; z >= -120; z -= 2.2) {
+    for (let z = 34; z >= -143; z -= 2.2) {
       if (Math.abs(z - LANDMARK_COORDS.bridge.z) < 4.8) continue;
       const rx = getRiverCenterX(z);
       const rw = getRiverHalfWidth(z);
+      if (rw < 1.2) continue;
 
       for (const side of [-1, 1]) {
+        const edgeX = rx + side * (rw + 0.35);
+        // Leave the Lake House jetty cove clear along the far shoreline
+        if (z < -137 && Math.abs(edgeX - LANDMARK_COORDS.lakeHouse.x) < 9.5) continue;
         if (rng() > 0.36) {
           const x = rx + side * (rw + 0.25 + rng() * 1.45);
           const y = Math.max(WATER_LEVEL - 0.15, sampleTerrainHeight(x, z));

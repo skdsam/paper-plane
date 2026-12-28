@@ -51,8 +51,8 @@
           <div id="intro-compose-view">
             <div class="intro-header">
               <div>
-                <p class="intro-eyebrow">Folded Paper Message</p>
-                <h1 class="intro-title">Write a note to send</h1>
+                <p id="intro-compose-eyebrow" class="intro-eyebrow">Folded Paper Message</p>
+                <h1 id="intro-compose-title" class="intro-title">Write a note to send</h1>
               </div>
               <button id="btn-intro-dismiss" type="button" class="icon-close" aria-label="Hide note composer">&times;</button>
             </div>
@@ -84,7 +84,7 @@
             <div class="intro-actions">
               <button id="btn-copy-link" type="button" class="btn-secondary">Copy Share Link</button>
               <button id="btn-preview-unfold" type="button" class="btn-ghost">Unfold</button>
-              <button id="btn-fold-glide" type="button" class="btn-primary">Fold &amp; Glide</button>
+              <button id="btn-fold-glide" type="button" class="btn-primary">Fly to Lake</button>
             </div>
             <p id="share-feedback" class="share-feedback" aria-live="polite"></p>
           </div>
@@ -93,17 +93,17 @@
           <div id="intro-receive-view" class="is-hidden">
             <div class="intro-header">
               <div>
-                <p class="intro-eyebrow">Special Delivery</p>
+                <p id="receive-eyebrow" class="intro-eyebrow">Special Delivery</p>
                 <h1 id="receive-title" class="intro-title">A paper plane arrived for you</h1>
               </div>
               <button id="btn-receive-dismiss" type="button" class="icon-close" aria-label="Dismiss card">&times;</button>
             </div>
-            <p class="receive-copy">
-              Glide the paper plane through the golden ring above the stone bridge to land and unfold your message.
+            <p id="receive-copy" class="receive-copy">
+              Fly the paper plane across the lake and into the Lake House open window to unfold your message.
             </p>
             <div class="intro-actions">
               <button id="btn-receive-open" type="button" class="btn-secondary">Open Now</button>
-              <button id="btn-receive-fly" type="button" class="btn-primary">Glide to Deliver</button>
+              <button id="btn-receive-fly" type="button" class="btn-primary">Glide to Window</button>
             </div>
           </div>
         </div>
@@ -126,13 +126,13 @@
           <div class="paper-crease-d1" aria-hidden="true"></div>
           <div class="paper-crease-d2" aria-hidden="true"></div>
 
-          <p class="letter-stamp">Unfolded Paper Plane</p>
+          <p id="letter-stamp" class="letter-stamp">Unfolded Paper Plane</p>
           <h2 id="letter-greeting" class="letter-greeting">Hello,</h2>
           <p id="letter-body" class="letter-body"></p>
           <p id="letter-signature" class="letter-signature"></p>
 
           <div class="letter-actions">
-            <button id="btn-letter-reply" type="button" class="btn-secondary">Fold a Reply</button>
+            <button id="btn-letter-reply" type="button" class="btn-secondary">Write Reply &amp; Fly Back</button>
             <button id="btn-letter-close" type="button" class="btn-primary">Keep Gliding</button>
           </div>
         </div>

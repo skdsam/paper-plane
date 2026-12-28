@@ -385,6 +385,43 @@ export class PaperPlane {
     this.updateContactShadow();
   }
 
+  /**
+   * Launches or positions the paper plane smoothly outside a house window
+   * (e.g. Lake House window facing +Z across the lake for a return flight back home).
+   */
+  spawnFromWindow(origin: THREE.Vector3, yaw: number, pitch = -0.04): void {
+    this.position.copy(origin);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.roll = 0.0;
+    this.speed = 15.2;
+    this.boostCharge = 1.0;
+
+    this.syncTransform();
+    this.seedDirectionalTrails();
+    this.updateContactShadow();
+  }
+
+  private seedDirectionalTrails(): void {
+    this.group.updateMatrixWorld(true);
+    const leftStart = this.leftTipLocal.clone().applyMatrix4(this.group.matrixWorld);
+    const rightStart = this.rightTipLocal.clone().applyMatrix4(this.group.matrixWorld);
+    const backDir = new THREE.Vector3(0, 0, 1).applyQuaternion(this.group.quaternion).normalize();
+    const wingRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.group.quaternion).normalize();
+
+    for (let i = 0; i < TRAIL_SEGMENTS; i += 1) {
+      const t = i / (TRAIL_SEGMENTS - 1);
+      const dist = t * 3.6;
+      this.leftTrail.points[i].copy(leftStart).addScaledVector(backDir, dist);
+      this.leftTrail.rights[i].copy(wingRight);
+      this.rightTrail.points[i].copy(rightStart).addScaledVector(backDir, dist);
+      this.rightTrail.rights[i].copy(wingRight);
+    }
+
+    this.rebuildTrailGeometry(this.leftTrail);
+    this.rebuildTrailGeometry(this.rightTrail);
+  }
+
   setTrailStrength(strength: number): void {
     this.trailMaterial.uniforms.uOpacity.value = .64 * strength;
   }
@@ -429,19 +466,28 @@ export class PaperPlane {
     input: FlightInputState,
     freeFlyActive: boolean,
     reducedMotion: boolean,
+    idleAnchor?: { position: THREE.Vector3; yaw: number; pitch: number; roll: number },
   ): void {
     if (!freeFlyActive) {
       const hoverAmp = reducedMotion ? 0 : 1;
+      const basePos = idleAnchor ? idleAnchor.position : LANDMARK_COORDS.planeStart;
+      const baseYaw = idleAnchor ? idleAnchor.yaw : 0.055;
+      const basePitch = idleAnchor ? idleAnchor.pitch : -0.055;
+      const baseRoll = idleAnchor ? idleAnchor.roll : 0.14;
       this.position.set(
-        LANDMARK_COORDS.planeStart.x + Math.sin(elapsed * 0.9) * 0.05 * hoverAmp,
-        LANDMARK_COORDS.planeStart.y + Math.sin(elapsed * 1.5) * 0.045 * hoverAmp,
-        LANDMARK_COORDS.planeStart.z,
+        basePos.x + Math.sin(elapsed * 0.9) * 0.05 * hoverAmp,
+        basePos.y + Math.sin(elapsed * 1.5) * 0.045 * hoverAmp,
+        basePos.z,
       );
-      this.yaw = 0.055 + Math.sin(elapsed * 0.7) * 0.014 * hoverAmp;
-      this.pitch = -0.055 + Math.cos(elapsed * 1.2) * 0.012 * hoverAmp;
-      this.roll = 0.14 + Math.sin(elapsed * 0.9) * 0.022 * hoverAmp;
+      this.yaw = baseYaw + Math.sin(elapsed * 0.7) * 0.014 * hoverAmp;
+      this.pitch = basePitch + Math.cos(elapsed * 1.2) * 0.012 * hoverAmp;
+      this.roll = baseRoll + Math.sin(elapsed * 0.9) * 0.022 * hoverAmp;
       this.syncTransform();
-      this.seedReferenceTrails();
+      if (idleAnchor) {
+        this.seedDirectionalTrails();
+      } else {
+        this.seedReferenceTrails();
+      }
       this.updateContactShadow();
       return;
     }

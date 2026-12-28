@@ -209,6 +209,11 @@ export class VegetationSystem {
       { x: 8.8, z: -51.5, scale: 0.94, tint: '#eef8ca' },
       { x: 11.5, z: -67.5, scale: 1.02, tint: '#e4f2be' },
       { x: -13.0, z: -65.5, scale: 1.06, tint: '#eaf6c6' },
+      // Wooded cove framing the Lakeside Delivery House (clear sightline across the lake!)
+      { x: -11.5, z: -151.0, scale: 1.22, tint: '#eef8cc' },
+      { x: 19.5, z: -150.5, scale: 1.18, tint: '#f3fad4' },
+      { x: -19.5, z: -141.0, scale: 1.08, tint: '#e6f4be' },
+      { x: 26.0, z: -140.0, scale: 1.06, tint: '#edf7c8' },
     ];
 
     const placements: Array<{ x: number; z: number; scale: number; variant: number; tint: THREE.Color }> = [];
@@ -235,6 +240,8 @@ export class VegetationSystem {
       if (Math.hypot(x - LANDMARK_COORDS.bridge.x, z - LANDMARK_COORDS.bridge.z) < 12.5) continue;
       if (Math.hypot(x - LANDMARK_COORDS.windmill.x, z - LANDMARK_COORDS.windmill.z) < 13.0) continue;
       if (Math.hypot(x - LANDMARK_COORDS.church.x, z - LANDMARK_COORDS.church.z) < 8.5) continue;
+      if (Math.hypot(x - LANDMARK_COORDS.lakeHouse.x, z - LANDMARK_COORDS.lakeHouse.z) < 15.5) continue;
+      if (Math.hypot(x - LANDMARK_COORDS.startHouse.x, z - LANDMARK_COORDS.startHouse.z) < 14.5) continue;
       if (z > -32 && z < 20 && Math.abs(x - getRiverCenterX(z)) < getRiverHalfWidth(z) + 5.8) continue;
 
       const field = sampleField(x, z);

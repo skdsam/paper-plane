@@ -1,7 +1,10 @@
+export type FlightLeg = 'outbound' | 'return';
+
 export interface PaperNote {
   to: string;
   body: string;
   from: string;
+  leg?: FlightLeg;
 }
 
 const MAX_NAME_LEN = 40;
@@ -12,6 +15,7 @@ export function sanitizeNote(raw: Partial<PaperNote>): PaperNote {
     to: (raw.to ?? '').trim().slice(0, MAX_NAME_LEN),
     body: (raw.body ?? '').trim().slice(0, MAX_BODY_LEN),
     from: (raw.from ?? '').trim().slice(0, MAX_NAME_LEN),
+    leg: raw.leg === 'return' ? 'return' : 'outbound',
   };
 }
 
@@ -40,8 +44,8 @@ function fromBase64Url(encoded: string): string {
 }
 
 /**
- * Encodes a folded paper message cleanly into a shareable static URL (`#note=...`).
- * Works on any static host (GitHub Pages, Vercel, Netlify, localhost) with zero backend.
+ * Encodes a folded paper message (and outbound vs. Lake-House return leg) cleanly
+ * into a shareable static URL (`#note=...`) with zero backend required.
  */
 export function encodeNoteToken(note: PaperNote): string {
   const clean = sanitizeNote(note);
@@ -49,17 +53,24 @@ export function encodeNoteToken(note: PaperNote): string {
   if (clean.to) compact.t = clean.to;
   if (clean.body) compact.b = clean.body;
   if (clean.from) compact.f = clean.from;
+  if (clean.leg === 'return') compact.l = 'r';
   return toBase64Url(JSON.stringify(compact));
 }
 
 export function decodeNoteToken(token: string): PaperNote | null {
   try {
-    const parsed = JSON.parse(fromBase64Url(token)) as { t?: unknown; b?: unknown; f?: unknown };
+    const parsed = JSON.parse(fromBase64Url(token)) as {
+      t?: unknown;
+      b?: unknown;
+      f?: unknown;
+      l?: unknown;
+    };
     if (!parsed || typeof parsed !== 'object') return null;
     const note = sanitizeNote({
       to: typeof parsed.t === 'string' ? parsed.t : '',
       body: typeof parsed.b === 'string' ? parsed.b : '',
       from: typeof parsed.f === 'string' ? parsed.f : '',
+      leg: parsed.l === 'r' ? 'return' : 'outbound',
     });
     return hasNoteContent(note) ? note : null;
   } catch {
